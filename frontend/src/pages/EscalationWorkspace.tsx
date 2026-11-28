@@ -1,145 +1,191 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { AlertTriangle } from 'lucide-react';
 import AuthorityLayout from '../components/AuthorityLayout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
 import { Grievance, PriorityLevel } from '../types';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const EscalationWorkspace: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  useDocumentTitle(`Escalate Case #${id || ''}`, 'Escalate a grievance to senior institutional leadership.');
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
 
+  const priorityId = useId();
+  const reasonId = useId();
+
   const [grievance, setGrievance] = useState<Grievance | null>(null);
+  const [loading, setLoading] = useState(Boolean(id));
   const [tier, setTier] = useState<1 | 2 | 3>(2);
   const [priorityOverride, setPriorityOverride] = useState<PriorityLevel>('CRITICAL');
-  const [reason, setReason] = useState('Requires executive budgetary clearance and multi-department contractor dispatch.');
+  const [reason, setReason] = useState(
+    'Requires executive budgetary clearance and multi-department contractor dispatch.'
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    const item = GrievanceService.getById(id);
-    if (item) {
-      setGrievance(item);
-      setPriorityOverride(item.priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH');
+    let cancelled = false;
+    if (!id) {
+      return;
     }
+
+    GrievanceService.getByIdAsync(id)
+      .then((item) => {
+        if (cancelled) return;
+        const resolved = item || GrievanceService.getById(id) || null;
+        setGrievance(resolved);
+        if (resolved) {
+          setPriorityOverride(resolved.priority === 'CRITICAL' ? 'CRITICAL' : 'HIGH');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!grievance || !user || !reason.trim()) return;
 
     setIsSubmitting(true);
     try {
+      await GrievanceService.updateStatusAsync(
+        grievance.id,
+        'ESCALATED',
+        `Tier ${tier} (${priorityOverride}): ${reason.trim()}`
+      );
       GrievanceService.escalate(grievance.id, user.name, tier, reason.trim(), priorityOverride);
-      toast.warning(`Case #${grievance.id} escalated to Tier ${tier}!`);
+      toast.warning(`Case #${grievance.id} escalated to Tier ${tier}.`);
       navigate(`/authority/workspace/${grievance.id}`);
     } catch {
-      toast.error('Failed to escalate case.');
+      toast.error('Failed to escalate case. Please retry.');
       setIsSubmitting(false);
     }
   };
 
+  if (loading) {
+    return (
+      <AuthorityLayout>
+        <div className="max-w-2xl mx-auto w-full my-4">
+          <LoadingSkeleton rows={4} />
+        </div>
+      </AuthorityLayout>
+    );
+  }
+
   return (
     <AuthorityLayout>
-      <div className="max-w-2xl mx-auto w-full my-4 flex flex-col gap-6">
+      <div className="max-w-2xl mx-auto w-full my-2 flex flex-col gap-6">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-red-400 font-bold uppercase mb-1">
-            <span className="material-symbols-outlined text-sm">warning</span>
-            Administrative Escalation Protocol
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Escalate Case #{id}</h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Elevate this case beyond standard department capacity to senior institutional leadership.
+          <p className="text-xs font-medium text-status-danger mb-1">Administrative escalation</p>
+          <h1>Escalate Case #{id}</h1>
+          <p className="text-sm text-muted mt-1">
+            Transfer this docket to higher institutional authority when resolution exceeds department
+            scope or SLA capacity.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 sm:p-8 flex flex-col gap-5 shadow-2xl">
-          {/* Case Snippet */}
-          <div className="bg-[#171717] border border-[#262626] rounded-xl p-4 flex flex-col gap-1 text-xs">
-            <span className="text-[10px] font-mono text-gray-500 uppercase">Active Docket</span>
-            <p className="font-semibold text-white">{grievance?.title}</p>
-            <span className="text-[11px] text-gray-400">{grievance?.department} • Current Priority: {grievance?.priority}</span>
+        <form
+          onSubmit={handleSubmit}
+          className="bg-surface border border-line rounded-panel p-6 flex flex-col gap-5"
+        >
+          <div className="bg-canvas border border-line rounded-control p-4 flex flex-col gap-1 text-sm">
+            <span className="text-xs text-muted">Active docket</span>
+            <p className="font-semibold text-ink">{grievance?.title}</p>
+            <span className="text-xs text-muted">
+              {grievance?.department} — Current priority: {grievance?.priority}
+            </span>
           </div>
 
-          {/* Escalation Tier Selector */}
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Target Escalation Tier *
-            </label>
+            <span className="text-sm font-medium text-ink">Target escalation tier</span>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { tier: 1, title: 'Tier 1', desc: 'Senior Faculty Panel' },
+                { tier: 1, title: 'Tier 1', desc: 'Senior faculty panel' },
                 { tier: 2, title: 'Tier 2 (Recommended)', desc: 'Head of Department / Dean' },
                 { tier: 3, title: 'Tier 3 (Executive)', desc: 'Ombudsman & Registrar' },
-              ].map((t) => (
-                <button
-                  key={t.tier}
-                  type="button"
-                  onClick={() => setTier(t.tier as any)}
-                  className={`p-3.5 rounded-xl border text-left flex flex-col gap-1 transition-all ${
-                    tier === t.tier
-                      ? 'bg-red-950/30 border-red-500/50 text-white shadow-lg'
-                      : 'bg-[#171717] border-[#262626] text-gray-400 hover:text-white'
-                  }`}
-                >
-                  <span className="text-xs font-bold text-red-300">{t.title}</span>
-                  <span className="text-[10px] text-gray-400 leading-tight">{t.desc}</span>
-                </button>
-              ))}
+              ].map((t) => {
+                const selected = tier === t.tier;
+                return (
+                  <button
+                    key={t.tier}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setTier(t.tier as 1 | 2 | 3)}
+                    className={`p-3.5 rounded-control border text-left flex flex-col gap-1 transition-colors ${
+                      selected
+                        ? 'bg-status-danger-bg border-status-danger-border text-ink'
+                        : 'bg-canvas border-line text-muted hover:text-ink'
+                    }`}
+                  >
+                    <span
+                      className={`text-xs font-semibold ${
+                        selected ? 'text-status-danger' : 'text-ink'
+                      }`}
+                    >
+                      {t.title}
+                    </span>
+                    <span className="text-xs text-muted leading-tight">{t.desc}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Priority Override */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Urgency & Priority Override
-            </label>
+          <FormField id={priorityId} label="Urgency and priority override">
             <select
+              id={priorityId}
               value={priorityOverride}
               onChange={(e) => setPriorityOverride(e.target.value as PriorityLevel)}
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-red-500"
+              className={selectBaseClass}
             >
-              <option value="CRITICAL">CRITICAL (Emergency Response Required)</option>
-              <option value="HIGH">HIGH (Under 24h Escalation)</option>
-              <option value="MEDIUM">MEDIUM (Administrative Review)</option>
+              <option value="CRITICAL">CRITICAL (Emergency response required)</option>
+              <option value="HIGH">HIGH (Under 24h escalation)</option>
+              <option value="MEDIUM">MEDIUM (Administrative review)</option>
             </select>
-          </div>
+          </FormField>
 
-          {/* Escalation Reason */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Official Escalation Rationale *
-            </label>
+          <FormField id={reasonId} label="Escalation rationale" required>
             <textarea
+              id={reasonId}
               required
               rows={4}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="State the institutional impediment, safety risk, or policy exception necessitating higher authority intervention..."
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3.5 focus:outline-none focus:border-red-500 resize-none leading-relaxed"
+              className={`${inputBaseClass} resize-y leading-relaxed`}
             />
-          </div>
+          </FormField>
 
-          {/* Actions */}
-          <div className="flex items-center justify-between pt-3 border-t border-[#262626]">
+          <div className="flex items-center justify-between pt-3 border-t border-line gap-3">
             <Link
               to={`/authority/workspace/${id}`}
-              className="text-xs text-gray-400 hover:text-white transition-colors"
+              className="text-sm text-muted hover:text-ink transition-colors"
             >
               Cancel
             </Link>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting || !reason.trim()}
-              className="px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-red-600/30 flex items-center gap-2"
+              variant="danger"
+              loading={isSubmitting}
+              loadingLabel="Escalating..."
+              disabled={!reason.trim() || !grievance}
             >
-              <span className="material-symbols-outlined text-sm">warning</span>
-              {isSubmitting ? 'Escalating Case...' : 'Authorize Executive Escalation'}
-            </button>
+              <AlertTriangle className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Authorize Executive Escalation
+            </Button>
           </div>
         </form>
       </div>

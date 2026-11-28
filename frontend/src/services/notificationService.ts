@@ -12,12 +12,13 @@ export class NotificationService {
   public static async getAllAsync(unreadOnly: boolean = false): Promise<SystemNotification[]> {
     try {
       const res = await api.get('/notifications', { params: { unread_only: unreadOnly } });
-      if (res.data?.items) {
+      if (Array.isArray(res.data?.items)) {
         const currentRole = storage.get<UserRole>('grievai_current_role', 'student');
         const routePrefix = currentRole === 'authority' ? '/authority/workspace' : '/student/grievance';
         const liveNotifs: SystemNotification[] = res.data.items.map((item: any) => ({
           id: item.id,
           userId: item.user_id,
+          targetRole: currentRole,
           title: item.event_type?.replace(/_/g, ' ') || 'Notification',
           message: item.message,
           type: item.event_type?.toLowerCase().includes('critical') ? 'alert' : 'info',
@@ -30,7 +31,7 @@ export class NotificationService {
         return liveNotifs;
       }
     } catch (err) {
-      console.warn('Could not fetch notifications from live backend:', err);
+      console.warn('Could not fetch notifications from backend:', err);
     }
     return this.getAll();
   }
@@ -44,14 +45,13 @@ export class NotificationService {
     this.markAsRead(id);
   }
 
-  public static async markAllAsReadAsync(): Promise<void> {
+  public static async markAllAsReadAsync(role: UserRole = 'student', userId?: string): Promise<void> {
     try {
       await api.post('/notifications/read-all');
     } catch (err) {
       console.warn('Could not mark all notifications read on backend:', err);
     }
-    const all = this.getAll();
-    storage.set(STORAGE_KEY, all.map((n) => ({ ...n, read: true })));
+    this.markAllAsRead(role, userId);
   }
 
   public static getAll(): SystemNotification[] {
@@ -75,7 +75,7 @@ export class NotificationService {
     const all = this.getAll();
     const newNotif: SystemNotification = {
       ...notification,
-      id: `notif_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: `notif_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       createdAt: new Date().toISOString(),
       read: false,
     };
@@ -92,7 +92,10 @@ export class NotificationService {
   public static markAllAsRead(role: UserRole, userId?: string): void {
     const all = this.getAll();
     const updated = all.map((n) => {
-      const belongs = (n.userId && userId && n.userId === userId) || (n.targetRole && n.targetRole === role);
+      const belongs =
+        (n.userId && userId && n.userId === userId) ||
+        (n.targetRole && n.targetRole === role) ||
+        (!n.targetRole && !n.userId);
       return belongs ? { ...n, read: true } : n;
     });
     storage.set(STORAGE_KEY, updated);
@@ -101,7 +104,10 @@ export class NotificationService {
   public static clearAll(role: UserRole, userId?: string): void {
     const all = this.getAll();
     const remaining = all.filter((n) => {
-      const belongs = (n.userId && userId && n.userId === userId) || (n.targetRole && n.targetRole === role);
+      const belongs =
+        (n.userId && userId && n.userId === userId) ||
+        (n.targetRole && n.targetRole === role) ||
+        (!n.targetRole && !n.userId);
       return !belongs;
     });
     storage.set(STORAGE_KEY, remaining);

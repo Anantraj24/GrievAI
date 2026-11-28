@@ -2,34 +2,40 @@ import { Grievance, GrievanceStatus, PriorityLevel, FeedbackRating, UserRole } f
 import { storage } from './storage';
 import { INITIAL_GRIEVANCES } from './mockData';
 import { AIEngine } from './aiEngine';
-import { NotificationService } from './notificationService';
-import { AuditService } from './auditService';
 import { api } from '../api/api';
 
 const STORAGE_KEY = 'grievai_grievances';
 
 export function mapBackendGrievance(bg: any): Grievance {
   const statusStr = (bg.status || 'SUBMITTED').toLowerCase();
-  const normalizedStatus: GrievanceStatus = 
-    statusStr === 'in_progress' || statusStr === 'assigned' ? 'in_progress' :
-    statusStr === 'under_review' || statusStr === 'pending_review' || statusStr === 'reopened' ? 'under_review' :
-    statusStr === 'information_requested' || statusStr === 'needs_information' ? 'information_requested' :
-    statusStr === 'resolved' ? 'resolved' :
-    statusStr === 'escalated' ? 'escalated' :
-    statusStr === 'duplicate_closed' ? 'duplicate_closed' :
-    statusStr === 'closed' || statusStr === 'rejected' ? 'closed' : 'submitted';
+  const normalizedStatus: GrievanceStatus =
+    statusStr === 'in_progress' || statusStr === 'assigned'
+      ? 'in_progress'
+      : statusStr === 'under_review' || statusStr === 'pending_review' || statusStr === 'reopened'
+        ? 'under_review'
+        : statusStr === 'information_requested' || statusStr === 'needs_information'
+          ? 'information_requested'
+          : statusStr === 'resolved'
+            ? 'resolved'
+            : statusStr === 'escalated'
+              ? 'escalated'
+              : statusStr === 'duplicate_closed'
+                ? 'duplicate_closed'
+                : statusStr === 'closed' || statusStr === 'rejected'
+                  ? 'closed'
+                  : 'submitted';
 
   return {
     id: bg.id,
     trackingCode: bg.grievance_code || `TRK-${bg.id?.slice(0, 8)}`,
     title: bg.title || 'Untitled Grievance',
     description: bg.description || '',
-    category: bg.category_name || bg.category?.name || 'Estate & Campus Facilities',
+    category: bg.category_name || bg.category?.name || bg.ai_analysis?.category || 'General',
     subcategory: bg.subcategory_name || bg.subcategory?.name || 'General Support',
     location: bg.location || 'Main Campus',
     studentId: bg.student_id || 'student',
-    studentName: bg.is_anonymous ? 'Anonymous Student' : (bg.student_name || 'Student'),
-    studentEmail: bg.is_anonymous ? 'anonymous@institution.edu' : (bg.student_email || 'student@institution.edu'),
+    studentName: bg.is_anonymous ? 'Anonymous Student' : bg.student_name || 'Student',
+    studentEmail: bg.is_anonymous ? 'anonymous@institution.edu' : bg.student_email || 'student@institution.edu',
     assignedAuthorityId: bg.assigned_authority_id || undefined,
     assignedAuthorityName: bg.assigned_authority_name || undefined,
     department: bg.assigned_department_name || bg.assigned_department?.name || 'General Administration',
@@ -39,29 +45,34 @@ export function mapBackendGrievance(bg: any): Grievance {
     updatedAt: bg.updated_at || new Date().toISOString(),
     slaDeadline: bg.sla_deadline || new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
     slaBreached: bg.sla_breached || false,
-    aiAnalysis: bg.ai_analysis ? {
-      summary: bg.ai_analysis.issue_summary || bg.description?.slice(0, 100) || '',
-      category: bg.ai_analysis.category || bg.category_name || 'General',
-      subcategory: bg.ai_analysis.subcategory || '',
-      confidenceScore: Math.round((bg.ai_analysis.confidence || 0.85) * 100),
-      priority: (bg.priority || 'MEDIUM') as PriorityLevel,
-      priorityReason: (bg.priority_reasons && bg.priority_reasons[0]) || 'AI Triage Protocol',
-      urgencyScore: bg.priority === 'CRITICAL' ? 10 : bg.priority === 'HIGH' ? 8 : 5,
-      sentiment: bg.ai_analysis.safety_signal ? 'Very Negative' : 'Neutral',
-      recommendedDepartment: bg.assigned_department_name || 'Administration',
-      routingReason: 'Automated taxonomy routing rule matched.',
-      extractedEntities: bg.location ? [{ label: 'Location', value: bg.location, category: 'location' }] : [],
-      similarGrievances: [],
-      severitySignals: bg.ai_analysis.safety_signal ? ['Safety Hazard Detected'] : [],
-      suggestedAction: 'Review details and route to on-call duty supervisor.',
-      analyzedAt: bg.created_at || new Date().toISOString(),
-    } : AIEngine.analyze(bg.description || '', bg.location),
+    aiAnalysis: bg.ai_analysis
+      ? {
+          summary: bg.ai_analysis.issue_summary || bg.description?.slice(0, 120) || '',
+          category: bg.ai_analysis.category || bg.category_name || 'General',
+          subcategory: bg.ai_analysis.subcategory || '',
+          confidenceScore:
+            typeof bg.ai_analysis.confidence === 'number' && bg.ai_analysis.confidence > 0
+              ? Math.round(bg.ai_analysis.confidence * 100)
+              : 0,
+          priority: (bg.priority || 'MEDIUM') as PriorityLevel,
+          priorityReason: (bg.priority_reasons && bg.priority_reasons[0]) || 'Standard priority rule matched.',
+          urgencyScore: bg.priority === 'CRITICAL' ? 10 : bg.priority === 'HIGH' ? 8 : 5,
+          sentiment: bg.ai_analysis.safety_signal ? 'Very Negative' : 'Neutral',
+          recommendedDepartment: bg.assigned_department_name || 'Administration',
+          routingReason: 'Department routing rule matched.',
+          extractedEntities: bg.location ? [{ label: 'Location', value: bg.location, category: 'location' }] : [],
+          similarGrievances: [],
+          severitySignals: bg.ai_analysis.safety_signal ? ['Safety signal detected'] : [],
+          suggestedAction: 'Review case details and assign to duty supervisor.',
+          analyzedAt: bg.created_at || new Date().toISOString(),
+        }
+      : AIEngine.analyze(bg.description || '', bg.location),
     timeline: (bg.status_history || []).map((sh: any, idx: number) => ({
       id: sh.id || `sh_${idx}`,
       title: `Status: ${sh.new_status || sh.to_status || 'Updated'}`,
       description: sh.reason || `Status updated to ${sh.new_status || sh.to_status}`,
       timestamp: sh.created_at || new Date().toISOString(),
-      actor: sh.actor_name || sh.changed_by_user_id || 'System Protocol',
+      actor: sh.actor_name || sh.changed_by_user_id || 'System',
       actorRole: 'authority',
       type: 'status_change',
     })),
@@ -70,7 +81,7 @@ export function mapBackendGrievance(bg: any): Grievance {
       authorId: c.author_id,
       authorName: c.author_name || 'Staff',
       authorRole: (c.author_role || 'student') as UserRole,
-      authorAvatar: `https://api.dicebear.com/7.x/bottts/svg?seed=${c.author_id}`,
+      authorAvatar: '',
       content: c.content,
       timestamp: c.created_at,
       isInternalOnly: c.is_internal_only ?? c.is_internal ?? false,
@@ -78,52 +89,68 @@ export function mapBackendGrievance(bg: any): Grievance {
     attachments: (bg.evidence || []).map((ev: any) => ({
       id: ev.id,
       name: ev.original_filename || ev.file_name || 'Evidence Attachment',
-      size: `${Math.round((ev.file_size_bytes || 1024) / 1024)} KB`,
-      type: ev.mime_type || 'image/png',
+      size: `${Math.max(1, Math.round((ev.file_size_bytes || 1024) / 1024))} KB`,
+      type: ev.mime_type || 'application/octet-stream',
       url: ev.file_url || `${api.defaults.baseURL}/grievances/${bg.id}/evidence/${ev.id}`,
       uploadedAt: ev.created_at || ev.uploaded_at || new Date().toISOString(),
     })),
-    feedback: bg.feedback ? {
-      rating: bg.feedback.rating,
-      tags: bg.feedback.tags || ['Remediation Verified'],
-      feedbackText: bg.feedback.feedback_text || bg.feedback.comment || '',
-      submittedAt: bg.feedback.submitted_at || bg.feedback.created_at || new Date().toISOString(),
-    } : undefined,
+    feedback: bg.feedback
+      ? {
+          rating: bg.feedback.rating,
+          tags: bg.feedback.tags || ['Resolution recorded'],
+          feedbackText: bg.feedback.feedback_text || bg.feedback.comment || '',
+          submittedAt: bg.feedback.submitted_at || bg.feedback.created_at || new Date().toISOString(),
+        }
+      : undefined,
   };
 }
 
 export class GrievanceService {
   /**
-   * Fetch all grievances asynchronously from FastAPI backend, updating cache.
+   * Fetch all grievances from the FastAPI backend and synchronize the local cache.
+   * Returns live data (including an empty array when valid) or falls back to cached data if unreachable.
    */
-  public static async getAllAsync(filters?: { status?: string; department_id?: string; category_id?: string }): Promise<Grievance[]> {
+  public static async getAllAsync(filters?: {
+    status?: string;
+    department_id?: string;
+    category_id?: string;
+  }): Promise<{ items: Grievance[]; isLive: boolean }> {
     try {
-      const res = await api.get('/grievances', { params: filters });
-      const items = Array.isArray(res.data?.items) ? res.data.items : (Array.isArray(res.data) ? res.data : null);
-      if (items) {
-        const liveGrievances = items.map(mapBackendGrievance);
-        // Merge or replace local storage cache
+      const res = await api.get('/grievances', { params: { page_size: 100, ...filters } });
+      const rawItems = Array.isArray(res.data?.items)
+        ? res.data.items
+        : Array.isArray(res.data)
+          ? res.data
+          : null;
+      if (rawItems) {
+        const liveGrievances = rawItems.map(mapBackendGrievance);
         storage.set(STORAGE_KEY, liveGrievances);
-        return liveGrievances;
+        return { items: liveGrievances, isLive: true };
       }
     } catch (err) {
-      console.warn('Backend unavailable, reading from local storage:', err);
+      console.warn('Backend unavailable, reading cached grievances:', err);
     }
-    return this.getAll();
+    return { items: this.getAll(), isLive: false };
   }
 
   /**
-   * Fetch a single grievance by ID asynchronously from FastAPI backend.
+   * Fetch a single grievance by ID from the backend, updating cache if found.
    */
   public static async getByIdAsync(id: string): Promise<Grievance | undefined> {
     try {
       const res = await api.get(`/grievances/${id}`);
       if (res.data) {
         const item = mapBackendGrievance(res.data);
+        const cached = this.getAll();
+        const exists = cached.some((g) => g.id === item.id);
+        storage.set(
+          STORAGE_KEY,
+          exists ? cached.map((g) => (g.id === item.id ? item : g)) : [item, ...cached]
+        );
         return item;
       }
     } catch (err) {
-      console.warn(`Could not fetch grievance ${id} from live API:`, err);
+      console.warn(`Could not fetch grievance ${id} from API:`, err);
     }
     return this.getById(id);
   }
@@ -152,11 +179,11 @@ export class GrievanceService {
       if (res.data) {
         const created = mapBackendGrievance(res.data);
         const currentList = this.getAll();
-        storage.set(STORAGE_KEY, [created, ...currentList.filter(g => g.id !== created.id)]);
+        storage.set(STORAGE_KEY, [created, ...currentList.filter((g) => g.id !== created.id)]);
         return created;
       }
     } catch (err) {
-      console.error('Failed to create grievance on live backend:', err);
+      console.error('Failed to create grievance on backend:', err);
     }
     return null;
   }
@@ -174,21 +201,94 @@ export class GrievanceService {
   }
 
   /**
-   * Update status via live FastAPI backend.
+   * Update status via live FastAPI backend, stepping through intermediate
+   * state-machine transitions when necessary (e.g. SUBMITTED -> ASSIGNED -> IN_PROGRESS).
    */
   public static async updateStatusAsync(
     id: string,
     status: string,
     reason?: string,
     _actorName?: string,
-    _actorRole?: string
+    _actorRole?: string,
+    knownCurrentStatus?: string
   ): Promise<boolean> {
+    const rawTarget = status.toUpperCase().replace(/\s+/g, '_');
+    const targetStatus =
+      rawTarget === 'UNDER_REVIEW'
+        ? 'PENDING_REVIEW'
+        : rawTarget === 'INFORMATION_REQUESTED'
+          ? 'NEEDS_INFORMATION'
+          : rawTarget === 'DUPLICATE_CLOSED'
+            ? 'CLOSED'
+            : rawTarget;
+
+    const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+      SUBMITTED: ['PENDING_REVIEW', 'ASSIGNED', 'CLOSED', 'REJECTED'],
+      PENDING_REVIEW: ['ASSIGNED', 'NEEDS_INFORMATION', 'REJECTED'],
+      NEEDS_INFORMATION: ['PENDING_REVIEW', 'ASSIGNED', 'REJECTED'],
+      ASSIGNED: ['IN_PROGRESS', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
+      IN_PROGRESS: ['RESOLVED', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
+      RESOLVED: ['CLOSED', 'REOPENED'],
+      REOPENED: ['PENDING_REVIEW', 'ASSIGNED', 'IN_PROGRESS'],
+      ESCALATED: ['IN_PROGRESS', 'RESOLVED', 'NEEDS_INFORMATION'],
+      CLOSED: [],
+      REJECTED: [],
+    };
+
+    const findTransitionPath = (start: string, goal: string): string[] => {
+      if (!start || start === goal) return [goal];
+      const direct = ALLOWED_TRANSITIONS[start] || [];
+      if (direct.includes(goal)) return [goal];
+
+      const queue: Array<{ state: string; path: string[] }> = [{ state: start, path: [] }];
+      const visited = new Set<string>([start]);
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        for (const next of ALLOWED_TRANSITIONS[current.state] || []) {
+          if (visited.has(next)) continue;
+          const nextPath = [...current.path, next];
+          if (next === goal) return nextPath;
+          visited.add(next);
+          queue.push({ state: next, path: nextPath });
+        }
+      }
+      return [goal];
+    };
+
+    const normalizeKnown = (raw?: string) => {
+      const upper = String(raw || '').toUpperCase().replace(/\s+/g, '_').trim();
+      if (upper === 'UNDER_REVIEW') return 'PENDING_REVIEW';
+      if (upper === 'INFORMATION_REQUESTED') return 'NEEDS_INFORMATION';
+      if (upper === 'DUPLICATE_CLOSED') return 'CLOSED';
+      return upper;
+    };
+
     try {
-      const mappedStatus = status.toUpperCase().replace(/\s+/g, '_');
-      await api.post(`/grievances/${id}/status`, {
-        status: mappedStatus === 'UNDER_REVIEW' ? 'PENDING_REVIEW' : mappedStatus,
-        reason: reason || `Updated to ${status}`,
-      });
+      let currentStatus = normalizeKnown(knownCurrentStatus);
+      if (!currentStatus) {
+        try {
+          const currentRes = await api.get(`/grievances/${id}`);
+          currentStatus = normalizeKnown(currentRes?.data?.status);
+        } catch {
+          currentStatus = '';
+        }
+      }
+
+      if (currentStatus === targetStatus) {
+        return true;
+      }
+
+      const steps = findTransitionPath(currentStatus, targetStatus);
+      for (let i = 0; i < steps.length; i += 1) {
+        const stepStatus = steps[i];
+        const isFinal = i === steps.length - 1;
+        await api.post(`/grievances/${id}/status`, {
+          status: stepStatus,
+          reason: isFinal
+            ? reason || `Updated to ${status}`
+            : `Workflow step to ${stepStatus} before ${targetStatus}`,
+        });
+      }
       return true;
     } catch (err) {
       console.error('Failed to update status on backend:', err);
@@ -204,14 +304,22 @@ export class GrievanceService {
     _actorName: string,
     resolutionSummary: string,
     _category?: string,
-    officialDraftResponse?: string
+    officialDraftResponse?: string,
+    knownCurrentStatus?: string
   ): Promise<boolean> {
     try {
       const reason = officialDraftResponse
         ? `${resolutionSummary}\n\nOfficial Notice: ${officialDraftResponse}`
         : resolutionSummary;
-      const success = await this.updateStatusAsync(id, 'RESOLVED', reason);
-      if (officialDraftResponse) {
+      const success = await this.updateStatusAsync(
+        id,
+        'RESOLVED',
+        reason,
+        undefined,
+        undefined,
+        knownCurrentStatus
+      );
+      if (success && officialDraftResponse) {
         await this.addCommentAsync(id, officialDraftResponse, false).catch(() => {});
       }
       return success;
@@ -222,9 +330,31 @@ export class GrievanceService {
   }
 
   /**
+   * Generate AI response draft via live FastAPI backend with local fallback.
+   */
+  public static async draftResponseAsync(
+    grievance: Grievance,
+    tone: 'Formal' | 'Empathetic' | 'Direct'
+  ): Promise<string> {
+    try {
+      const res = await api.post(`/grievances/${grievance.id}/response-draft`, { tone });
+      if (res.data?.draft) {
+        return res.data.draft;
+      }
+    } catch {
+      // Fallback to local template generator when offline or for mock IDs
+    }
+    return AIEngine.generateOfficialDraft(grievance, tone);
+  }
+
+  /**
    * Add comment via live FastAPI backend.
    */
-  public static async addCommentAsync(id: string, content: string, isInternal: boolean = false): Promise<any> {
+  public static async addCommentAsync(
+    id: string,
+    content: string,
+    isInternal: boolean = false
+  ): Promise<any> {
     try {
       const res = await api.post(`/grievances/${id}/comments`, {
         content,
@@ -240,11 +370,17 @@ export class GrievanceService {
   /**
    * Submit feedback via live FastAPI backend.
    */
-  public static async submitFeedbackAsync(id: string, rating: number, feedbackText?: string): Promise<boolean> {
+  public static async submitFeedbackAsync(
+    id: string,
+    rating: number,
+    feedbackText?: string,
+    tags?: string[]
+  ): Promise<boolean> {
     try {
       await api.post(`/grievances/${id}/feedback`, {
         rating,
         feedback_text: feedbackText || '',
+        tags,
       });
       return true;
     } catch (err) {
@@ -260,8 +396,7 @@ export class GrievanceService {
     try {
       const res = await api.get(`/grievances/${id}/ai-analysis`);
       return res.data;
-    } catch (err) {
-      console.warn('AI analysis not available from backend yet:', err);
+    } catch {
       return null;
     }
   }
@@ -272,37 +407,36 @@ export class GrievanceService {
   public static async getRelatedAsync(id: string): Promise<any[]> {
     try {
       const res = await api.get(`/grievances/${id}/related`);
-      return res.data || [];
-    } catch (err) {
-      console.warn('Semantic related scan failed:', err);
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
       return [];
     }
   }
 
   // -------------------------------------------------------------------------
-  // Synchronous / Cache Methods for compatibility
+  // Synchronous / Local Cache Methods
   // -------------------------------------------------------------------------
 
   public static getAll(): Grievance[] {
-    const list = storage.get<Grievance[]>(STORAGE_KEY, INITIAL_GRIEVANCES);
-    return list.map((g) => {
-      if (g.studentName === 'Anant Sharma' || g.studentName === 'AnantRaj') {
-        return { ...g, studentName: 'ANANT RAJ', studentEmail: 'anantraj@institution.edu' };
-      }
-      return g;
-    });
+    return storage.get<Grievance[]>(STORAGE_KEY, INITIAL_GRIEVANCES);
   }
 
   public static getById(id: string): Grievance | undefined {
     const all = this.getAll();
     const query = id.toLowerCase();
-    return all.find((g) => g.id.toLowerCase() === query || (g.trackingCode && g.trackingCode.toLowerCase() === query));
+    return all.find(
+      (g) => g.id.toLowerCase() === query || (g.trackingCode && g.trackingCode.toLowerCase() === query)
+    );
   }
 
-  public static getByStudent(studentId?: string): Grievance[] {
+  public static getByStudent(studentId?: string, studentEmail?: string): Grievance[] {
     const all = this.getAll();
-    if (!studentId) return all;
-    return all.filter((g) => g.studentId === studentId || g.studentEmail.toLowerCase().includes('student1') || g.studentEmail.toLowerCase().includes('anant'));
+    if (!studentId && !studentEmail) return all;
+    return all.filter(
+      (g) =>
+        (studentId && g.studentId === studentId) ||
+        (studentEmail && g.studentEmail.toLowerCase() === studentEmail.toLowerCase())
+    );
   }
 
   public static getByDepartment(department?: string): Grievance[] {
@@ -323,12 +457,10 @@ export class GrievanceService {
   }): Grievance {
     const all = this.getAll();
     const count = all.length + 101;
-    const caseId = `GRV-2024-${count}`;
+    const caseId = `GRV-2026-${count}`;
     const trackingCode = `TRK-${Math.floor(1000 + Math.random() * 9000)}-${caseId.slice(-2)}`;
 
-    // Run local AI analysis
     const aiAnalysis = AIEngine.analyze(data.description, data.location);
-
     const hours = aiAnalysis.priority === 'CRITICAL' ? 12 : aiAnalysis.priority === 'HIGH' ? 24 : 48;
     const slaDeadline = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
 
@@ -349,7 +481,7 @@ export class GrievanceService {
       studentName: data.studentName,
       studentEmail: data.studentEmail,
       assignedAuthorityId: 'usr_authority_01',
-      assignedAuthorityName: 'Dr. Authority',
+      assignedAuthorityName: 'Department Review Officer',
       department,
       priority: aiAnalysis.priority,
       status: 'submitted',
@@ -376,13 +508,13 @@ export class GrievanceService {
         },
         {
           id: `tl_${Date.now()}_2`,
-          title: 'AI Intelligence Triage Completed',
-          description: `Auto-classified as ${aiAnalysis.priority} (${aiAnalysis.confidenceScore}% confidence) -> ${department}.`,
+          title: 'Initial Triage Completed',
+          description: `Classified as ${aiAnalysis.priority} (${aiAnalysis.confidenceScore}% match) and routed to ${department}.`,
           timestamp: new Date(Date.now() + 1000).toISOString(),
-          actor: 'GrievAI Engine',
+          actor: 'GrievAI Triage',
           actorRole: 'system',
           type: 'ai_analysis',
-        }
+        },
       ],
       officialDraftResponse: AIEngine.generateOfficialDraft({
         id: caseId,
@@ -392,23 +524,21 @@ export class GrievanceService {
         category,
         department,
         studentName: data.studentName,
-        assignedAuthorityName: 'Dr. Authority',
-      } as any),
+        assignedAuthorityName: 'Department Review Officer',
+      } as Grievance),
     };
 
     storage.set(STORAGE_KEY, [newGrievance, ...all]);
-
-    // Proactively sync with FastAPI backend
-    this.createAsync({
-      title,
-      description: data.description,
-      location: data.location,
-    }).catch((e) => console.warn('Sync to backend failed:', e));
-
     return newGrievance;
   }
 
-  public static updateStatus(id: string, status: GrievanceStatus, actorName: string, actorRole: UserRole, note?: string): Grievance | null {
+  public static updateStatus(
+    id: string,
+    status: GrievanceStatus,
+    actorName: string,
+    actorRole: UserRole,
+    note?: string
+  ): Grievance | null {
     const all = this.getAll();
     const grievance = all.find((g) => g.id.toLowerCase() === id.toLowerCase());
     if (!grievance) return null;
@@ -417,19 +547,26 @@ export class GrievanceService {
     grievance.status = status;
     grievance.updatedAt = new Date().toISOString();
 
-    const timelineTitle = 
-      status === 'in_progress' ? 'Status: In Progress' :
-      status === 'under_review' ? 'Status: Under Review' :
-      status === 'information_requested' ? 'Information Requested' :
-      status === 'resolved' ? 'Grievance Resolved' :
-      status === 'escalated' ? 'Case Escalated' :
-      status === 'duplicate_closed' ? 'Closed as Duplicate' :
-      `Status changed to ${status}`;
+    const timelineTitle =
+      status === 'in_progress'
+        ? 'Status: In Progress'
+        : status === 'under_review'
+          ? 'Status: Under Review'
+          : status === 'information_requested'
+            ? 'Information Requested'
+            : status === 'resolved'
+              ? 'Grievance Resolved'
+              : status === 'escalated'
+                ? 'Case Escalated'
+                : status === 'duplicate_closed'
+                  ? 'Closed as Duplicate'
+                  : `Status changed to ${status}`;
 
     grievance.timeline.push({
       id: `tl_${Date.now()}`,
       title: timelineTitle,
-      description: note || `Status updated from ${oldStatus.toUpperCase()} to ${status.toUpperCase()} by ${actorName}.`,
+      description:
+        note || `Status updated from ${oldStatus.toUpperCase()} to ${status.toUpperCase()} by ${actorName}.`,
       timestamp: new Date().toISOString(),
       actor: actorName,
       actorRole,
@@ -437,14 +574,18 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.updateStatusAsync(id, status, note).catch((e) => console.warn('Sync status to backend failed:', e));
-
     return grievance;
   }
 
-  public static addComment(id: string, authorId: string, authorName: string, authorRole: UserRole, authorAvatar: string, content: string, isInternalOnly: boolean = false): Grievance | null {
+  public static addComment(
+    id: string,
+    authorId: string,
+    authorName: string,
+    authorRole: UserRole,
+    authorAvatar: string,
+    content: string,
+    isInternalOnly: boolean = false
+  ): Grievance | null {
     const all = this.getAll();
     const grievance = all.find((g) => g.id.toLowerCase() === id.toLowerCase());
     if (!grievance) return null;
@@ -466,7 +607,7 @@ export class GrievanceService {
     grievance.timeline.push({
       id: `tl_${Date.now()}`,
       title: isInternalOnly ? 'Internal Note Added' : 'Message Posted',
-      description: `${authorName} (${authorRole}): "${content.slice(0, 60)}..."`,
+      description: `${authorName} (${authorRole}): "${content.slice(0, 60)}"`,
       timestamp: new Date().toISOString(),
       actor: authorName,
       actorRole: authorRole,
@@ -474,14 +615,16 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.addCommentAsync(id, content, isInternalOnly).catch((e) => console.warn('Sync comment to backend failed:', e));
-
     return grievance;
   }
 
-  public static resolve(id: string, actorName: string, resolutionSummary: string, rootCauseCategory: string, officialResponse?: string): Grievance | null {
+  public static resolve(
+    id: string,
+    actorName: string,
+    resolutionSummary: string,
+    rootCauseCategory: string,
+    officialResponse?: string
+  ): Grievance | null {
     const all = this.getAll();
     const grievance = all.find((g) => g.id.toLowerCase() === id.toLowerCase());
     if (!grievance) return null;
@@ -496,7 +639,7 @@ export class GrievanceService {
         authorId: 'authority',
         authorName: actorName,
         authorRole: 'authority',
-        authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+        authorAvatar: '',
         content: officialResponse,
         timestamp: new Date().toISOString(),
       });
@@ -505,7 +648,7 @@ export class GrievanceService {
     grievance.timeline.push({
       id: `tl_${Date.now()}`,
       title: 'Grievance Resolved',
-      description: `Resolution summary: ${resolutionSummary}. Root Cause: ${rootCauseCategory}.`,
+      description: `Resolution summary: ${resolutionSummary}. Root cause: ${rootCauseCategory}.`,
       timestamp: new Date().toISOString(),
       actor: actorName,
       actorRole: 'authority',
@@ -513,14 +656,16 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.updateStatusAsync(id, 'RESOLVED', resolutionSummary).catch((e) => console.warn('Sync resolution to backend failed:', e));
-
     return grievance;
   }
 
-  public static escalate(id: string, actorName: string, tier: 1 | 2 | 3, reason: string, priorityOverride?: PriorityLevel): Grievance | null {
+  public static escalate(
+    id: string,
+    actorName: string,
+    tier: 1 | 2 | 3,
+    reason: string,
+    priorityOverride?: PriorityLevel
+  ): Grievance | null {
     const all = this.getAll();
     const grievance = all.find((g) => g.id.toLowerCase() === id.toLowerCase());
     if (!grievance) return null;
@@ -533,12 +678,17 @@ export class GrievanceService {
       grievance.priority = priorityOverride;
     }
 
-    const tierLabel = tier === 3 ? 'Tier 3 (Institutional Ombudsman)' : tier === 2 ? 'Tier 2 (Dean / Head of Department)' : 'Tier 1 (Senior Authority Review)';
+    const tierLabel =
+      tier === 3
+        ? 'Tier 3 (Institutional Ombudsman)'
+        : tier === 2
+          ? 'Tier 2 (Head of Department / Dean)'
+          : 'Tier 1 (Senior Authority Review)';
 
     grievance.timeline.push({
       id: `tl_${Date.now()}`,
       title: `Escalated to ${tierLabel}`,
-      description: `Escalated by ${actorName}. Reason: ${reason}.`,
+      description: `Escalated by ${actorName}. Reason: ${reason}`,
       timestamp: new Date().toISOString(),
       actor: actorName,
       actorRole: 'authority',
@@ -546,10 +696,6 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.updateStatusAsync(id, 'ESCALATED', `Tier ${tier}: ${reason}`).catch((e) => console.warn('Sync escalation to backend failed:', e));
-
     return grievance;
   }
 
@@ -566,8 +712,8 @@ export class GrievanceService {
       authorId: 'authority',
       authorName: actorName,
       authorRole: 'authority',
-      authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-      content: `⚠️ Action Required: ${message}`,
+      authorAvatar: '',
+      content: `Clarification requested: ${message}`,
       timestamp: new Date().toISOString(),
     });
 
@@ -582,14 +728,15 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend using the proper NEEDS_INFORMATION state
-    this.updateStatusAsync(id, 'NEEDS_INFORMATION', message).catch((e) => console.warn('Sync info request to backend failed:', e));
-
     return grievance;
   }
 
-  public static mergeDuplicate(id: string, primaryCaseId: string, actorName: string, note?: string): Grievance | null {
+  public static mergeDuplicate(
+    id: string,
+    primaryCaseId: string,
+    actorName: string,
+    note?: string
+  ): Grievance | null {
     const all = this.getAll();
     const grievance = all.find((g) => g.id.toLowerCase() === id.toLowerCase());
     const primaryGrievance = all.find((g) => g.id.toLowerCase() === primaryCaseId.toLowerCase());
@@ -604,7 +751,7 @@ export class GrievanceService {
     grievance.timeline.push({
       id: `tl_${Date.now()}`,
       title: 'Closed as Duplicate',
-      description: `Merged into parent case #${primaryCaseId} by ${actorName}. ${note || ''}`,
+      description: `Merged into primary case #${primaryCaseId} by ${actorName}. ${note || ''}`,
       timestamp: new Date().toISOString(),
       actor: actorName,
       actorRole: 'authority',
@@ -612,10 +759,6 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.updateStatusAsync(id, 'CLOSED', `Merged into ${primaryCaseId}: ${note || ''}`).catch((e) => console.warn('Sync merge duplicate to backend failed:', e));
-
     return grievance;
   }
 
@@ -636,10 +779,6 @@ export class GrievanceService {
     });
 
     storage.set(STORAGE_KEY, all);
-
-    // Sync with backend
-    this.submitFeedbackAsync(id, feedback.rating, feedback.feedbackText).catch((e) => console.warn('Sync feedback to backend failed:', e));
-
     return grievance;
   }
 }

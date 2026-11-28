@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
+import { X } from 'lucide-react';
 
 interface ModalProps {
   isOpen: boolean;
@@ -9,6 +10,15 @@ interface ModalProps {
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl';
 }
 
+const widthMap: Record<NonNullable<ModalProps['maxWidth']>, string> = {
+  sm: 'max-w-sm',
+  md: 'max-w-md',
+  lg: 'max-w-lg',
+  xl: 'max-w-xl',
+  '2xl': 'max-w-2xl',
+  '3xl': 'max-w-3xl',
+};
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   onClose,
@@ -17,63 +27,70 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   maxWidth = 'lg',
 }) => {
+  const titleId = useId();
+  const subtitleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
+    if (!isOpen) return;
+
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+      }
     };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    window.addEventListener('keydown', handleKeyDown);
+    dialogRef.current?.focus();
+
     return () => {
-      document.body.style.overflow = 'unset';
+      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
     };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const getMaxWidthClass = () => {
-    switch (maxWidth) {
-      case 'sm':
-        return 'max-w-sm';
-      case 'md':
-        return 'max-w-md';
-      case 'lg':
-        return 'max-w-lg';
-      case 'xl':
-        return 'max-w-xl';
-      case '2xl':
-        return 'max-w-2xl';
-      case '3xl':
-        return 'max-w-3xl';
-      default:
-        return 'max-w-lg';
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity animate-fade-in"
+        aria-hidden="true"
+        className="fixed inset-0 bg-ink/40"
         onClick={onClose}
-      ></div>
+      />
 
-      {/* Dialog */}
       <div
-        className={`relative w-full ${getMaxWidthClass()} bg-[#171717] border border-[#2D3139] rounded-xl shadow-2xl p-6 flex flex-col gap-4 z-10 animate-slide-in max-h-[90vh] overflow-y-auto`}
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={subtitle ? subtitleId : undefined}
+        tabIndex={-1}
+        className={`relative w-full ${widthMap[maxWidth]} bg-surface border border-line rounded-panel shadow-overlay p-6 flex flex-col gap-4 z-10 animate-panel-enter max-h-[90vh] overflow-y-auto focus:outline-none`}
       >
-        <div className="flex items-start justify-between pb-3 border-b border-[#262626]">
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-line">
           <div>
-            <h3 className="text-lg font-bold text-white leading-tight">{title}</h3>
-            {subtitle && <p className="text-xs text-gray-400 mt-1">{subtitle}</p>}
+            <h3 id={titleId} className="text-lg font-semibold text-ink leading-tight">
+              {title}
+            </h3>
+            {subtitle && (
+              <p id={subtitleId} className="text-sm text-muted mt-1">
+                {subtitle}
+              </p>
+            )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-[#262626] transition-colors"
+            aria-label="Close dialog"
+            className="text-muted hover:text-ink p-1.5 rounded-control hover:bg-subtle transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
           >
-            <span className="material-symbols-outlined text-xl">close</span>
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 

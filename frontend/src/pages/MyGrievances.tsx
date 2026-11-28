@@ -1,16 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Plus, Eye, X } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
-import { Grievance, GrievanceStatus } from '../types';
+import { Grievance } from '../types';
 import { StatusBadge, PriorityBadge } from '../components/common/Badge';
 import { EmptyState } from '../components/common/EmptyState';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const MyGrievances: React.FC = () => {
+  useDocumentTitle('My Grievances', 'Search and track your submitted grievance cases.');
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+
   const [grievances, setGrievances] = useState<Grievance[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedGrievance, setSelectedGrievance] = useState<Grievance | null>(null);
@@ -18,90 +25,140 @@ const MyGrievances: React.FC = () => {
   const statusParam = searchParams.get('status') || 'ALL';
 
   useEffect(() => {
-    const list = GrievanceService.getByStudent(user?.id);
-    setGrievances(list);
-    GrievanceService.getAllAsync().then((liveList) => {
-      if (liveList && liveList.length > 0) {
-        setGrievances(liveList);
-      }
-    }).catch(() => {});
-  }, [user?.id]);
+    let cancelled = false;
+    GrievanceService.getAllAsync()
+      .then(({ items, isLive }) => {
+        if (cancelled) return;
+        setGrievances(isLive ? items : GrievanceService.getByStudent(user?.id, user?.email));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.email]);
+
+  useEffect(() => {
+    if (!selectedGrievance) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedGrievance(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedGrievance]);
 
   const handleStatusFilter = (status: string) => {
+    const next = new URLSearchParams(searchParams);
     if (status === 'ALL') {
-      searchParams.delete('status');
-      setSearchParams(searchParams);
+      next.delete('status');
     } else {
-      setSearchParams({ status });
+      next.set('status', status);
     }
+    setSearchParams(next);
   };
 
   const filtered = grievances.filter((g) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      g.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      g.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      g.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      g.location.toLowerCase().includes(searchQuery.toLowerCase());
+      g.id.toLowerCase().includes(q) ||
+      (g.trackingCode || '').toLowerCase().includes(q) ||
+      g.title.toLowerCase().includes(q) ||
+      g.description.toLowerCase().includes(q) ||
+      g.location.toLowerCase().includes(q);
 
     const matchesStatus =
       statusParam === 'ALL' ||
       (statusParam === 'active' && (g.status === 'in_progress' || g.status === 'submitted')) ||
-      (statusParam === 'under_review' && (g.status === 'under_review' || g.status === 'information_requested')) ||
+      (statusParam === 'under_review' &&
+        (g.status === 'under_review' || g.status === 'information_requested')) ||
       (statusParam === 'resolved' && (g.status === 'resolved' || g.status === 'closed')) ||
       (statusParam === 'escalated' && g.status === 'escalated') ||
       g.status === statusParam;
 
     const matchesCat = selectedCategory === 'ALL' || g.category === selectedCategory;
-
     return matchesSearch && matchesStatus && matchesCat;
   });
 
   const categoriesList = Array.from(new Set(grievances.map((g) => g.category)));
 
+  const statusTabs = [
+    { key: 'ALL', label: 'All cases', count: grievances.length },
+    {
+      key: 'active',
+      label: 'Active',
+      count: grievances.filter((g) => g.status === 'in_progress' || g.status === 'submitted').length,
+    },
+    {
+      key: 'under_review',
+      label: 'Under review',
+      count: grievances.filter(
+        (g) => g.status === 'under_review' || g.status === 'information_requested'
+      ).length,
+    },
+    {
+      key: 'resolved',
+      label: 'Resolved',
+      count: grievances.filter((g) => g.status === 'resolved' || g.status === 'closed').length,
+    },
+    {
+      key: 'escalated',
+      label: 'Escalated',
+      count: grievances.filter((g) => g.status === 'escalated').length,
+    },
+  ];
+
   return (
-    <Layout userRoleLabel="Student Portal" userName={user?.name || 'Student'}>
+    <Layout userRoleLabel="Student Portal">
       <div className="flex flex-col gap-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">My Grievance Dockets</h1>
-            <p className="text-xs text-gray-400 mt-1">
-              Search and track all active and historical cases filed under your student credential.
+            <h1>My Grievance Dockets</h1>
+            <p className="text-sm text-muted mt-1">
+              Search and monitor active and completed complaints filed under your account.
             </p>
           </div>
           <Link
             to="/student/submit"
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 flex items-center gap-1.5 self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-control bg-student hover:bg-student-hover text-surface text-sm font-medium transition-colors self-start sm:self-auto"
           >
-            <span className="material-symbols-outlined text-sm">add</span>
-            Submit New Case
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>File a grievance</span>
           </Link>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-xl">
-          {/* Search Input */}
+        {/* Filter Bar */}
+        <div className="bg-surface border border-line rounded-panel p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-sm">
-              search
-            </span>
+            <label htmlFor="my-grievances-search" className="sr-only">
+              Search cases
+            </label>
+            <Search
+              className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
+              id="my-grievances-search"
               type="text"
-              placeholder="Search case ID, keyword, location..."
+              placeholder="Search case ID, title, or location..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl py-2.5 pl-10 pr-4 focus:outline-none focus:border-blue-500"
+              className={`${inputBaseClass} pl-9`}
             />
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Category Filter */}
+          <div className="flex items-center gap-3">
+            <label htmlFor="my-grievances-category" className="sr-only">
+              Filter by category
+            </label>
             <select
+              id="my-grievances-category"
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl px-3 py-2.5 focus:outline-none focus:border-blue-500"
+              className={`${selectBaseClass} min-w-[200px]`}
             >
-              <option value="ALL">All Categories</option>
+              <option value="ALL">All categories</option>
               {categoriesList.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -111,38 +168,47 @@ const MyGrievances: React.FC = () => {
           </div>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {[
-            { key: 'ALL', label: 'All Cases', count: grievances.length },
-            { key: 'active', label: 'Active', count: grievances.filter((g) => g.status === 'in_progress' || g.status === 'submitted').length },
-            { key: 'under_review', label: 'Under Review', count: grievances.filter((g) => g.status === 'under_review' || g.status === 'information_requested').length },
-            { key: 'resolved', label: 'Resolved', count: grievances.filter((g) => g.status === 'resolved' || g.status === 'closed').length },
-            { key: 'escalated', label: 'Escalated', count: grievances.filter((g) => g.status === 'escalated').length },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => handleStatusFilter(tab.key)}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${
-                (statusParam === 'ALL' && tab.key === 'ALL') || statusParam === tab.key
-                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
-                  : 'bg-[#10131a] text-gray-400 hover:text-white border border-[#262626]'
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-black/30 text-[10px] font-mono">
-                {tab.count}
-              </span>
-            </button>
-          ))}
+        {/* Status Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-line">
+          {statusTabs.map((tab) => {
+            const active = statusParam === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => handleStatusFilter(tab.key)}
+                className={`px-3.5 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 -mb-px ${
+                  active
+                    ? 'border-student text-student'
+                    : 'border-transparent text-muted hover:text-ink'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="px-1.5 py-0.5 rounded-tag bg-subtle text-xs font-mono tabular-nums text-ink">
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Grievances Table / Cards */}
-        {filtered.length === 0 ? (
+        {/* Table / Empty / Loading */}
+        {isLoading ? (
+          <LoadingSkeleton rows={5} />
+        ) : grievances.length === 0 ? (
           <EmptyState
-            title="No Grievances Match Criteria"
-            description="Try clearing your search keyword or switching status filters to view other dockets."
-            actionText="Clear Filters"
+            title="You have not filed any grievances yet"
+            description="Submit a complaint to receive a tracking code and monitor resolution progress."
+            actionText="File a grievance"
+            onAction={() => {
+              window.location.assign('/student/submit');
+            }}
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            title="No matching cases found"
+            description="Adjust your search keyword, category, or status tab to see other records."
+            actionText="Clear filters"
             onAction={() => {
               setSearchQuery('');
               setSelectedCategory('ALL');
@@ -150,58 +216,60 @@ const MyGrievances: React.FC = () => {
             }}
           />
         ) : (
-          <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl overflow-hidden shadow-xl">
+          <div className="bg-surface border border-line rounded-panel overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[700px]">
+              <table className="w-full text-left border-collapse min-w-[720px]">
                 <thead>
-                  <tr className="border-b border-[#262626] bg-[#0d1017] text-[10px] font-mono uppercase text-gray-400 tracking-wider">
-                    <th className="py-3.5 px-5">Case ID & Title</th>
-                    <th className="py-3.5 px-4">Department & Category</th>
-                    <th className="py-3.5 px-4">Priority</th>
-                    <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4">Filed Date</th>
-                    <th className="py-3.5 px-5 text-right">Action</th>
+                  <tr className="border-b border-line bg-subtle/50 text-xs font-medium text-muted">
+                    <th className="py-3 px-5">Case ID and title</th>
+                    <th className="py-3 px-4">Department and category</th>
+                    <th className="py-3 px-4">Priority</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Filed</th>
+                    <th className="py-3 px-5 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1c202a] text-xs">
+                <tbody className="divide-y divide-line text-sm">
                   {filtered.map((g) => (
-                    <tr key={g.id} className="hover:bg-[#171b26] transition-colors group">
-                      <td className="py-4 px-5">
-                        <Link to={`/student/grievance/${g.id}`} className="flex flex-col min-w-0">
-                          <span className="font-mono text-blue-400 font-bold group-hover:text-blue-300 transition-colors">
-                            {g.id}
+                    <tr key={g.id} className="hover:bg-subtle/35 transition-colors">
+                      <td className="py-3.5 px-5">
+                        <Link to={`/student/grievance/${g.id}`} className="flex flex-col min-w-0 group">
+                          <span className="font-mono text-xs font-medium text-student group-hover:underline">
+                            {g.trackingCode || g.id}
                           </span>
-                          <span className="text-gray-200 font-medium truncate max-w-xs">{g.title}</span>
-                          <span className="text-[11px] text-gray-500 font-mono mt-0.5 truncate">{g.location}</span>
+                          <span className="font-medium text-ink truncate max-w-xs">{g.title}</span>
+                          <span className="text-xs text-muted truncate max-w-xs">{g.location}</span>
                         </Link>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex flex-col">
-                          <span className="text-gray-200 font-medium">{g.department}</span>
-                          <span className="text-[11px] text-gray-500">{g.subcategory || g.category}</span>
+                          <span className="text-ink font-medium">{g.department}</span>
+                          <span className="text-xs text-muted">{g.subcategory || g.category}</span>
                         </div>
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <PriorityBadge priority={g.priority} />
                       </td>
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <StatusBadge status={g.status} />
                       </td>
-                      <td className="py-4 px-4 font-mono text-gray-400 text-[11px]">
+                      <td className="py-3.5 px-4 text-right font-mono text-xs text-muted tabular-nums whitespace-nowrap">
                         {g.createdAt.slice(0, 10)}
                       </td>
-                      <td className="py-4 px-5 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="py-3.5 px-5 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
                           <button
+                            type="button"
                             onClick={() => setSelectedGrievance(g)}
-                            title="Quick Drawer View"
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-[#262626] transition-colors"
+                            aria-label={`Quick preview for ${g.title}`}
+                            title="Quick preview"
+                            className="p-2 rounded-control text-muted hover:text-ink hover:bg-subtle transition-colors"
                           >
-                            <span className="material-symbols-outlined text-base">visibility</span>
+                            <Eye className="w-4 h-4" aria-hidden="true" />
                           </button>
                           <Link
                             to={`/student/grievance/${g.id}`}
-                            className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600 text-blue-300 hover:text-white border border-blue-500/30 text-xs font-semibold transition-all"
+                            className="px-3 py-1.5 rounded-control bg-student-tint hover:bg-student text-student hover:text-surface text-xs font-medium transition-colors"
                           >
                             Track
                           </Link>
@@ -220,51 +288,59 @@ const MyGrievances: React.FC = () => {
       {selectedGrievance && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+            aria-hidden="true"
+            className="fixed inset-0 bg-ink/40"
             onClick={() => setSelectedGrievance(null)}
-          ></div>
-          <div className="relative w-full max-w-lg h-full bg-[#10131a] border-l border-[#2D3139] p-6 overflow-y-auto flex flex-col gap-5 z-10 animate-slide-in shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#262626] pb-4">
-              <div>
-                <span className="text-[10px] font-mono text-blue-400 uppercase font-bold">
-                  {selectedGrievance.id}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Case summary: ${selectedGrievance.title}`}
+            className="relative w-full max-w-lg h-full bg-surface border-l border-line p-6 overflow-y-auto flex flex-col gap-5 z-10 shadow-overlay animate-panel-enter"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
+              <div className="min-w-0">
+                <span className="font-mono text-xs font-medium text-student">
+                  {selectedGrievance.trackingCode || selectedGrievance.id}
                 </span>
-                <h3 className="text-base font-bold text-white mt-0.5">{selectedGrievance.title}</h3>
+                <h2 className="text-lg font-semibold text-ink mt-1">{selectedGrievance.title}</h2>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedGrievance(null)}
-                className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-[#262626]"
+                aria-label="Close case preview"
+                className="text-muted hover:text-ink p-1.5 rounded-control hover:bg-subtle"
               >
-                <span className="material-symbols-outlined text-xl">close</span>
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 flex-wrap">
               <StatusBadge status={selectedGrievance.status} size="md" />
               <PriorityBadge priority={selectedGrievance.priority} size="md" />
             </div>
 
-            <div className="bg-[#171717] border border-[#262626] rounded-xl p-4 text-xs flex flex-col gap-2">
-              <span className="text-[10px] font-mono text-gray-500 uppercase">Case Summary</span>
-              <p className="text-gray-200 leading-relaxed">{selectedGrievance.description}</p>
+            <div className="bg-canvas border border-line rounded-panel p-4 flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted">Case description</span>
+              <p className="text-sm text-ink leading-relaxed">{selectedGrievance.description}</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#171717] p-3 rounded-xl border border-[#262626]">
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Department</span>
-                <p className="font-semibold text-white mt-1">{selectedGrievance.department}</p>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div className="bg-canvas p-3.5 rounded-panel border border-line">
+                <dt className="text-xs text-muted">Department</dt>
+                <dd className="font-medium text-ink mt-1">{selectedGrievance.department}</dd>
               </div>
-              <div className="bg-[#171717] p-3 rounded-xl border border-[#262626]">
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Location</span>
-                <p className="font-semibold text-white mt-1">{selectedGrievance.location}</p>
+              <div className="bg-canvas p-3.5 rounded-panel border border-line">
+                <dt className="text-xs text-muted">Location</dt>
+                <dd className="font-medium text-ink mt-1">{selectedGrievance.location}</dd>
               </div>
-            </div>
+            </dl>
 
             <Link
               to={`/student/grievance/${selectedGrievance.id}`}
-              className="mt-auto w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold text-center transition-all shadow-lg shadow-blue-600/30"
+              className="mt-auto w-full py-2.5 bg-student hover:bg-student-hover text-surface rounded-control text-sm font-medium text-center transition-colors"
             >
-              Open Full Case Dossier
+              Open full case record
             </Link>
           </div>
         </div>

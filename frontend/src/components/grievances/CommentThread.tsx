@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { Lock, Send } from 'lucide-react';
 import { Comment, UserRole } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { GrievanceService } from '../../services/grievanceService';
 import { useToast } from '../../context/ToastContext';
+import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { inputBaseClass } from '../ui/FormControls';
 
 interface CommentThreadProps {
   grievanceId: string;
@@ -17,6 +21,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   onCommentAdded,
   allowInternalNotes = false,
 }) => {
+  const inputId = useId();
   const { user, userRole } = useAuth();
   const [content, setContent] = useState('');
   const [isInternal, setIsInternal] = useState(false);
@@ -25,25 +30,29 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
   const handlePost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!content.trim() || !user) return;
+    const trimmed = content.trim();
+    if (!trimmed || !user) return;
 
     setIsSubmitting(true);
     try {
-      GrievanceService.addComment(
-        grievanceId,
-        user.id,
-        user.name,
-        user.role as UserRole,
-        user.avatar,
-        content.trim(),
-        isInternal
-      );
+      const apiRes = await GrievanceService.addCommentAsync(grievanceId, trimmed, isInternal);
+      if (!apiRes) {
+        GrievanceService.addComment(
+          grievanceId,
+          user.id,
+          user.name,
+          user.role as UserRole,
+          user.avatar,
+          trimmed,
+          isInternal
+        );
+      }
       setContent('');
       setIsInternal(false);
-      toast.success(isInternal ? 'Internal note added' : 'Message posted to student file');
+      toast.success(isInternal ? 'Internal note saved to case.' : 'Message posted to case thread.');
       if (onCommentAdded) onCommentAdded();
     } catch {
-      toast.error('Failed to post message');
+      toast.error('Unable to post message. Please check your connection and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -55,11 +64,10 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Comments List */}
-      <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+      <div className="space-y-3 max-h-[440px] overflow-y-auto pr-1">
         {visibleComments.length === 0 ? (
-          <div className="text-center py-8 text-xs text-gray-500 italic bg-[#10131a] rounded-lg border border-[#262626]">
-            No messages posted yet. Start the official conversation below.
+          <div className="text-center py-8 px-4 text-sm text-muted bg-subtle/50 rounded-panel border border-line">
+            No messages have been posted yet. Add a case update or question below.
           </div>
         ) : (
           visibleComments.map((cmt) => {
@@ -67,93 +75,101 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
             return (
               <div
                 key={cmt.id}
-                className={`p-3.5 rounded-xl border flex flex-col gap-2 transition-colors ${
+                className={`p-4 rounded-panel border flex flex-col gap-2 ${
                   cmt.isInternalOnly
-                    ? 'bg-amber-950/20 border-amber-500/30'
+                    ? 'bg-status-warning-bg/70 border-status-warning-border'
                     : isMe
-                    ? 'bg-[#141b2b] border-blue-500/30 ml-4'
-                    : 'bg-[#10131a] border-[#262626] mr-4'
+                      ? 'bg-student-tint/35 border-[#C7D7F6]'
+                      : 'bg-canvas border-line'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <img
-                      alt=""
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2.5">
+                    <Avatar
+                      name={cmt.authorName}
                       src={cmt.authorAvatar}
-                      className="w-6 h-6 rounded-full object-cover border border-gray-700"
+                      size="xs"
+                      tone={cmt.authorRole === 'authority' ? 'authority' : cmt.authorRole === 'admin' ? 'admin' : 'student'}
                     />
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold text-white">{cmt.authorName}</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-gray-800 text-gray-400 uppercase font-mono">
-                        {cmt.authorRole}
+                    <span className="text-sm font-medium text-ink">{cmt.authorName}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-tag bg-subtle border border-line text-muted capitalize">
+                      {cmt.authorRole}
+                    </span>
+                    {cmt.isInternalOnly && (
+                      <span className="text-xs px-2 py-0.5 rounded-tag bg-status-warning-bg border border-status-warning-border text-status-warning font-medium inline-flex items-center gap-1">
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                        Internal note
                       </span>
-                      {cmt.isInternalOnly && (
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold uppercase font-mono flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[10px]">lock</span>
-                          Internal Only
-                        </span>
-                      )}
-                    </div>
+                    )}
                   </div>
-                  <span className="text-[10px] font-mono text-gray-500">
-                    {new Date(cmt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  <span className="text-xs text-muted tabular-nums">
+                    {new Date(cmt.timestamp).toLocaleString([], {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
                   </span>
                 </div>
 
-                <p className="text-xs text-gray-200 leading-relaxed whitespace-pre-wrap pl-8">{cmt.content}</p>
+                <p className="text-sm text-ink leading-relaxed whitespace-pre-wrap pl-8 max-w-[68ch]">
+                  {cmt.content}
+                </p>
               </div>
             );
           })
         )}
       </div>
 
-      {/* Input Form */}
-      <form onSubmit={handlePost} className="flex flex-col gap-2 pt-2 border-t border-[#262626]">
-        <div className="relative">
+      <form onSubmit={handlePost} className="flex flex-col gap-3 pt-3 border-t border-line">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={inputId} className="text-sm font-medium text-ink">
+            {isInternal ? 'Internal staff note' : 'Case message'}
+          </label>
           <textarea
-            rows={2}
+            id={inputId}
+            rows={3}
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder={
               isInternal
-                ? 'Type an internal administrative note (visible only to authority/admin)...'
-                : 'Type an official update or question for this case...'
+                ? 'Add an internal note visible only to authority officers and administrators...'
+                : 'Write an update, clarification, or response for this case...'
             }
             required
-            className="w-full bg-[#10131a] border border-[#2D3139] rounded-lg p-3 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 resize-none"
+            className={`${inputBaseClass} resize-y`}
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
           {allowInternalNotes && (userRole === 'authority' || userRole === 'admin') ? (
-            <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer hover:text-white select-none">
+            <label className="flex items-center gap-2 text-sm text-muted cursor-pointer hover:text-ink select-none">
               <input
                 type="checkbox"
                 checked={isInternal}
                 onChange={(e) => setIsInternal(e.target.checked)}
-                className="rounded border-[#2D3139] bg-[#10131a] text-amber-500 focus:ring-0"
+                className="rounded border-line-strong text-authority focus:ring-authority"
               />
-              <span className="flex items-center gap-1">
-                <span className="material-symbols-outlined text-sm text-amber-400">lock</span>
-                Mark as Internal Note
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-status-warning" aria-hidden="true" />
+                Mark as internal note
               </span>
             </label>
           ) : (
             <div />
           )}
 
-          <button
+          <Button
             type="submit"
-            disabled={isSubmitting || !content.trim()}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              isInternal
-                ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/20'
-            } disabled:opacity-50 disabled:cursor-not-allowed`}
+            tone={isInternal ? 'admin' : 'student'}
+            size="sm"
+            loading={isSubmitting}
+            loadingLabel="Posting..."
+            disabled={!content.trim()}
           >
-            <span className="material-symbols-outlined text-sm">send</span>
-            {isSubmitting ? 'Posting...' : isInternal ? 'Save Note' : 'Send Message'}
-          </button>
+            <Send className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
+            {isInternal ? 'Save internal note' : 'Send message'}
+          </Button>
         </div>
       </form>
     </div>

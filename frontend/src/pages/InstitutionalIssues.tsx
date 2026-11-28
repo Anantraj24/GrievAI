@@ -4,74 +4,98 @@ import AdminLayout from '../components/AdminLayout';
 import { AdminService } from '../services/adminService';
 import { InstitutionalIssue } from '../types';
 import { PriorityBadge } from '../components/common/Badge';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { EmptyState } from '../components/common/EmptyState';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export const InstitutionalIssues: React.FC = () => {
+  useDocumentTitle('Institutional Issue Clusters', 'Grouped campus issues requiring coordinated remediation.');
   const [issues, setIssues] = useState<InstitutionalIssue[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setIssues(AdminService.getInstitutionalIssues());
+    let cancelled = false;
+    AdminService.getInstitutionalIssuesAsync()
+      .then((items) => {
+        if (!cancelled) setIssues(items);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 w-full">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Institutional Issue Clusters</h1>
-            <p className="text-xs text-gray-400 mt-1">
-              Consolidated macro-issues aggregating multiple student grievances for campus-wide remediation.
-            </p>
-          </div>
+        <div>
+          <h1>Institutional Issue Clusters</h1>
+          <p className="text-sm text-muted mt-1">
+            Consolidated macro-issues aggregating related student grievances for campus-wide action.
+          </p>
         </div>
 
-        {/* List */}
-        <div className="grid grid-cols-1 gap-4">
-          {issues.map((iss) => (
-            <div
-              key={iss.id}
-              className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 flex flex-col gap-4 shadow-xl hover:border-amber-500/40 transition-all"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#262626] pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-amber-400">{iss.id}</span>
-                  <span className="text-gray-500">•</span>
-                  <span className="text-xs text-gray-300 font-semibold">{iss.department}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    {iss.affectedStudentsCount} Students Impacted
-                  </span>
-                  <PriorityBadge priority={iss.severity} />
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-base font-bold text-white">{iss.title}</h3>
-                <p className="text-xs text-gray-300 mt-1 leading-relaxed">{iss.description}</p>
-              </div>
-
-              <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-[#262626]">
-                <div className="flex items-center gap-2 text-xs text-gray-400 font-mono">
-                  <span>Linked Cases ({(iss.linkedGrievanceIds || []).length}):</span>
-                  {(iss.linkedGrievanceIds || []).map((gid) => (
-                    <span key={gid} className="px-2 py-0.5 rounded bg-[#262626] text-blue-400">
-                      {gid}
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : issues.length === 0 ? (
+          <EmptyState
+            icon="task"
+            title="No issue clusters open"
+            description="Repeated complaints affecting the same campus system or facility will be grouped here."
+          />
+        ) : (
+          <div className="grid grid-cols-1 gap-4">
+            {issues.map((iss) => (
+              <div
+                key={iss.id}
+                className="bg-surface border border-line rounded-panel p-6 flex flex-col gap-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-line pb-3">
+                  <div className="flex items-center gap-2.5 text-xs">
+                    <span className="font-mono font-semibold text-admin">{iss.id}</span>
+                    <span className="text-ink font-medium">{iss.department}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-tag bg-status-info-bg text-status-info border border-status-info-border tabular-nums">
+                      {iss.affectedStudentsCount} students affected
                     </span>
-                  ))}
+                    <PriorityBadge priority={iss.severity} />
+                  </div>
                 </div>
 
-                <Link
-                  to={`/admin/issues/${iss.id}`}
-                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-md shadow-amber-600/30 flex items-center gap-1.5"
-                >
-                  <span>Open Master Cluster</span>
-                  <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                </Link>
+                <div>
+                  <h2 className="text-base font-semibold text-ink">{iss.title}</h2>
+                  <p className="text-sm text-muted mt-1 leading-relaxed max-w-[68ch]">
+                    {iss.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between flex-wrap gap-3 pt-3 border-t border-line">
+                  <div className="flex items-center gap-2 text-xs text-muted flex-wrap">
+                    <span>Linked cases ({(iss.linkedGrievanceIds || []).length}):</span>
+                    {(iss.linkedGrievanceIds || []).map((gid) => (
+                      <span
+                        key={gid}
+                        className="px-2 py-0.5 rounded-tag bg-subtle border border-line font-mono text-ink"
+                      >
+                        {gid}
+                      </span>
+                    ))}
+                  </div>
+
+                  <Link
+                    to={`/admin/issues/${iss.id}`}
+                    className="px-4 py-2 rounded-control bg-admin hover:bg-admin-hover text-surface text-xs font-medium transition-colors inline-flex items-center"
+                  >
+                    Open master cluster
+                  </Link>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </AdminLayout>
   );

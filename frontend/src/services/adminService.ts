@@ -1,6 +1,12 @@
-import { User, Department, Category, SLAPolicy, InstitutionalIssue, UserRole } from '../types';
+import { User, Department, Category, SLAPolicy, InstitutionalIssue, UserRole, PriorityLevel } from '../types';
 import { storage } from './storage';
-import { INITIAL_USERS, INITIAL_DEPARTMENTS, INITIAL_CATEGORIES, INITIAL_SLA_POLICIES, INITIAL_INSTITUTIONAL_ISSUES } from './mockData';
+import {
+  INITIAL_USERS,
+  INITIAL_DEPARTMENTS,
+  INITIAL_CATEGORIES,
+  INITIAL_SLA_POLICIES,
+  INITIAL_INSTITUTIONAL_ISSUES,
+} from './mockData';
 import { AuditService } from './auditService';
 import { api } from '../api/api';
 
@@ -19,7 +25,7 @@ export class AdminService {
           email: u.email,
           role: (u.role?.toLowerCase() as UserRole) || 'student',
           department: u.department || 'General',
-          avatar: u.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${u.email}`,
+          avatar: u.avatar_url || '',
           status: u.is_active ? 'active' : 'suspended',
           isActive: u.is_active,
           joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
@@ -28,9 +34,34 @@ export class AdminService {
         return liveUsers;
       }
     } catch (err) {
-      console.warn('Could not load users from live backend admin router:', err);
+      console.warn('Could not load users from backend admin router:', err);
     }
     return this.getUsers();
+  }
+
+  public static async updateUserStatusAsync(userId: string, isActive: boolean): Promise<User | null> {
+    try {
+      const res = await api.put(`/admin/users/${userId}`, { is_active: isActive });
+      if (res.data) {
+        const u = res.data;
+        const mapped: User = {
+          id: u.id,
+          name: u.full_name,
+          email: u.email,
+          role: (u.role?.toLowerCase() as UserRole) || 'student',
+          department: u.department || 'General',
+          avatar: u.avatar_url || '',
+          status: u.is_active ? 'active' : 'suspended',
+          isActive: u.is_active,
+          joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
+        };
+        this.saveUser(mapped);
+        return mapped;
+      }
+    } catch (err) {
+      console.warn('Backend user update unavailable, updating local cache:', err);
+    }
+    return this.updateUser(userId, { isActive, status: isActive ? 'active' : 'suspended' });
   }
 
   public static async getDepartmentsAsync(): Promise<Department[]> {
@@ -40,9 +71,9 @@ export class AdminService {
         const liveDepts: Department[] = res.data.map((d: any) => ({
           id: d.id,
           name: d.name,
-          code: d.name.slice(0, 3).toUpperCase(),
+          code: d.name.slice(0, 4).toUpperCase(),
           headName: 'Department Head',
-          headEmail: `head@institution.edu`,
+          headEmail: 'head@institution.edu',
           headAuthorityName: 'Department Head',
           email: 'dept@institution.edu',
           activeCaseload: 0,
@@ -54,7 +85,7 @@ export class AdminService {
         return liveDepts;
       }
     } catch (err) {
-      console.warn('Could not load departments from live backend:', err);
+      console.warn('Could not load departments from backend:', err);
     }
     return this.getDepartments();
   }
@@ -68,25 +99,61 @@ export class AdminService {
           name: c.name,
           departmentId: c.department_id || undefined,
           departmentName: c.department_name || undefined,
-          defaultPriority: c.default_priority_policy || 'MEDIUM',
+          defaultDepartment: c.department_name || 'Assigned Department',
+          defaultPriority: (c.default_priority_policy || 'MEDIUM') as PriorityLevel,
+          sensitivityLevel:
+            c.default_priority_policy === 'CRITICAL' || c.default_priority_policy === 'HIGH'
+              ? 'high'
+              : 'medium',
           subcategories: (c.subcategories || []).map((s: any) => s.name),
         }));
         storage.set('grievai_categories', liveCats);
         return liveCats;
       }
     } catch (err) {
-      console.warn('Could not load categories from live backend:', err);
+      console.warn('Could not load categories from backend:', err);
     }
     return this.getCategories();
   }
 
-  public static async createUserAsync(userData: { name: string; email: string; role_id: string; department_id?: string; password?: string }): Promise<User | null> {
+  public static async getSLARulesAsync(): Promise<SLAPolicy[]> {
+    try {
+      const res = await api.get('/admin/sla-rules');
+      if (Array.isArray(res.data) && res.data.length > 0) {
+        const current = this.getSLAPolicies();
+        const mapped: SLAPolicy[] = res.data.map((r: any) => {
+          const priorityLevel = (r.priority || 'MEDIUM') as PriorityLevel;
+          const existing = current.find((p) => (p.priorityLevel || p.priority) === priorityLevel);
+          return {
+            id: r.id || `sla_${priorityLevel.toLowerCase()}`,
+            priority: priorityLevel,
+            priorityLevel,
+            firstResponseHours: Math.max(1, Math.round((r.hours || 24) / 4)),
+            resolutionHours: r.hours || 24,
+            autoEscalateOnBreach: existing?.autoEscalateOnBreach ?? priorityLevel !== 'LOW',
+          };
+        });
+        storage.set('grievai_sla_policies', mapped);
+        return mapped;
+      }
+    } catch (err) {
+      console.warn('Could not load SLA rules from backend:', err);
+    }
+    return this.getSLAPolicies();
+  }
+
+  public static async createUserAsync(userData: {
+    name: string;
+    email: string;
+    role: UserRole;
+    department?: string;
+    password?: string;
+  }): Promise<User | null> {
     try {
       const res = await api.post('/admin/users', {
         full_name: userData.name,
         email: userData.email,
-        role_id: userData.role_id,
-        department_id: userData.department_id || null,
+        role: userData.role,
         password: userData.password || 'password123',
       });
       if (res.data) {
@@ -95,21 +162,21 @@ export class AdminService {
           id: u.id,
           name: u.full_name,
           email: u.email,
-          role: (u.role?.toLowerCase() as UserRole) || 'student',
-          department: u.department || 'General',
-          avatar: u.avatar_url || `https://api.dicebear.com/7.x/bottts/svg?seed=${u.email}`,
+          role: (u.role?.toLowerCase() as UserRole) || userData.role,
+          department: u.department || userData.department || 'General',
+          avatar: u.avatar_url || '',
           status: u.is_active ? 'active' : 'suspended',
           isActive: u.is_active,
           joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
         };
         const current = this.getUsers();
-        storage.set('grievai_users', [liveUser, ...current.filter(x => x.id !== liveUser.id)]);
+        storage.set('grievai_users', [liveUser, ...current.filter((x) => x.id !== liveUser.id)]);
         return liveUser;
       }
     } catch (err) {
-      console.error('Failed to create user on live backend:', err);
+      console.warn('Failed to create user on backend, saving locally:', err);
     }
-    return null;
+    return this.createUser(userData);
   }
 
   public static async createDepartmentAsync(data: { name: string; description?: string }): Promise<Department | null> {
@@ -124,23 +191,29 @@ export class AdminService {
         const liveDept: Department = {
           id: d.id,
           name: d.name,
-          code: d.name.slice(0, 3).toUpperCase(),
+          code: d.name.slice(0, 4).toUpperCase(),
+          headName: 'Department Head',
+          headAuthorityName: 'Department Head',
+          email: 'dept@institution.edu',
           activeCaseload: 0,
           targetResolutionHours: 24,
           slaComplianceRate: 98,
           status: d.is_active ? 'active' : 'inactive',
         };
         const current = this.getDepartments();
-        storage.set('grievai_departments', [liveDept, ...current.filter(x => x.id !== liveDept.id)]);
+        storage.set('grievai_departments', [liveDept, ...current.filter((x) => x.id !== liveDept.id)]);
         return liveDept;
       }
     } catch (err) {
-      console.error('Failed to create department on live backend:', err);
+      console.error('Failed to create department on backend:', err);
     }
     return null;
   }
 
-  public static async createCategoryAsync(data: { name: string; default_priority_policy?: string }): Promise<Category | null> {
+  public static async createCategoryAsync(data: {
+    name: string;
+    default_priority_policy?: string;
+  }): Promise<Category | null> {
     try {
       const res = await api.post('/admin/categories', {
         name: data.name,
@@ -156,11 +229,11 @@ export class AdminService {
           subcategories: (c.subcategories || []).map((s: any) => s.name),
         };
         const current = this.getCategories();
-        storage.set('grievai_categories', [liveCat, ...current.filter(x => x.id !== liveCat.id)]);
+        storage.set('grievai_categories', [liveCat, ...current.filter((x) => x.id !== liveCat.id)]);
         return liveCat;
       }
     } catch (err) {
-      console.error('Failed to create category on live backend:', err);
+      console.error('Failed to create category on backend:', err);
     }
     return null;
   }
@@ -170,7 +243,7 @@ export class AdminService {
       await api.put(`/admin/sla-rules/${priority.toUpperCase()}`, { hours });
       return true;
     } catch (err) {
-      console.error('Failed to update SLA rule on live backend:', err);
+      console.error('Failed to update SLA rule on backend:', err);
       return false;
     }
   }
@@ -182,9 +255,12 @@ export class AdminService {
         const liveIssues: InstitutionalIssue[] = res.data.map((item: any) => {
           const linked = (item.members || []).map((m: any) => m.grievance_code || m.grievance_id);
           const rawStatus = (item.status || '').toLowerCase();
-          const mappedStatus: 'Investigating' | 'Mitigation In Progress' | 'Resolved' = 
-            rawStatus.includes('resolved') ? 'Resolved' :
-            rawStatus.includes('progress') ? 'Mitigation In Progress' : 'Investigating';
+          const mappedStatus: 'Investigating' | 'Mitigation In Progress' | 'Resolved' =
+            rawStatus.includes('resolved')
+              ? 'Resolved'
+              : rawStatus.includes('progress')
+                ? 'Mitigation In Progress'
+                : 'Investigating';
 
           return {
             id: item.id,
@@ -200,14 +276,14 @@ export class AdminService {
             status: mappedStatus,
             detectedAt: item.first_reported_at || new Date().toISOString(),
             lastUpdated: item.last_reported_at || new Date().toISOString(),
-            recommendedMitigation: 'Deploy engineering taskforce for comprehensive audit and repair.',
+            recommendedMitigation: 'Deploy facilities team for inspection and corrective repair.',
           };
         });
         storage.set('grievai_institutional_issues', liveIssues);
         return liveIssues;
       }
     } catch (err) {
-      console.warn('Could not load institutional issues from live backend:', err);
+      console.warn('Could not load institutional issues from backend:', err);
     }
     return this.getInstitutionalIssues();
   }
@@ -217,19 +293,17 @@ export class AdminService {
   // -------------------------------------------------------------------------
 
   public static getUsers(): User[] {
-    return storage.get<User[]>('grievai_users', INITIAL_USERS);
+    return storage.get<User[]>('grievai_users', INITIAL_USERS).map((u) => ({
+      ...u,
+      isActive: u.isActive ?? u.status === 'active',
+    }));
   }
 
   public static saveUser(user: User): User {
     const users = this.getUsers();
     const index = users.findIndex((u) => u.id === user.id);
-    let updated: User[];
-    if (index >= 0) {
-      updated = [...users];
-      updated[index] = user;
-    } else {
-      updated = [user, ...users];
-    }
+    const updated =
+      index >= 0 ? users.map((u, idx) => (idx === index ? user : u)) : [user, ...users];
     storage.set('grievai_users', updated);
     AuditService.log({
       actorId: 'admin',
@@ -241,12 +315,12 @@ export class AdminService {
     return user;
   }
 
-  public static createUser(userData: Partial<User> & { name: string; email: string; role: any }): User {
+  public static createUser(userData: Partial<User> & { name: string; email: string; role: UserRole }): User {
     const newUser: User = {
       department: 'Estate & Campus Facilities',
-      avatar: `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80`,
+      avatar: '',
       designation: 'Staff',
-      phone: '+91 90000 00000',
+      phone: '',
       joinedDate: new Date().toISOString().slice(0, 10),
       status: 'active',
       isActive: true,
@@ -267,16 +341,6 @@ export class AdminService {
     return this.saveUser(merged);
   }
 
-  public static toggleUserStatus(userId: string): User | null {
-    const users = this.getUsers();
-    const user = users.find((u) => u.id === userId);
-    if (!user) return null;
-    user.status = user.status === 'active' ? 'suspended' : 'active';
-    user.isActive = user.status === 'active';
-    this.saveUser(user);
-    return user;
-  }
-
   public static getDepartments(): Department[] {
     return storage.get<Department[]>('grievai_departments', INITIAL_DEPARTMENTS);
   }
@@ -284,13 +348,8 @@ export class AdminService {
   public static saveDepartment(dept: Department): Department {
     const depts = this.getDepartments();
     const index = depts.findIndex((d) => d.id === dept.id);
-    let updated: Department[];
-    if (index >= 0) {
-      updated = [...depts];
-      updated[index] = dept;
-    } else {
-      updated = [dept, ...depts];
-    }
+    const updated =
+      index >= 0 ? depts.map((d, idx) => (idx === index ? dept : d)) : [dept, ...depts];
     storage.set('grievai_departments', updated);
     AuditService.log({
       actorId: 'admin',
@@ -317,13 +376,8 @@ export class AdminService {
   public static saveCategory(cat: Category): Category {
     const cats = this.getCategories();
     const index = cats.findIndex((c) => c.id === cat.id);
-    let updated: Category[];
-    if (index >= 0) {
-      updated = [...cats];
-      updated[index] = cat;
-    } else {
-      updated = [cat, ...cats];
-    }
+    const updated =
+      index >= 0 ? cats.map((c, idx) => (idx === index ? cat : c)) : [cat, ...cats];
     storage.set('grievai_categories', updated);
     return cat;
   }
@@ -354,21 +408,17 @@ export class AdminService {
   public static saveInstitutionalIssue(issue: InstitutionalIssue): InstitutionalIssue {
     const issues = this.getInstitutionalIssues();
     const index = issues.findIndex((i) => i.id === issue.id);
-    let updated: InstitutionalIssue[];
-    if (index >= 0) {
-      updated = [...issues];
-      updated[index] = { ...issue, lastUpdated: new Date().toISOString() };
-    } else {
-      updated = [issue, ...issues];
-    }
+    const nextIssue = { ...issue, lastUpdated: new Date().toISOString() };
+    const updated =
+      index >= 0 ? issues.map((i, idx) => (idx === index ? nextIssue : i)) : [nextIssue, ...issues];
     storage.set('grievai_institutional_issues', updated);
     AuditService.log({
       actorId: 'admin',
       actorName: 'Admin',
       actorRole: 'admin',
       action: 'UPDATE_INSTITUTIONAL_ISSUE',
-      details: `Campus Cluster ${issue.id} ("${issue.title}") updated. Status: ${issue.status}.`,
+      details: `Cluster ${issue.id} ("${issue.title}") updated. Status: ${issue.status}.`,
     });
-    return issue;
+    return nextIssue;
   }
 }

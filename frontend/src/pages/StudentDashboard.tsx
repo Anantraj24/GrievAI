@@ -1,270 +1,323 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { Download, Plus, CheckCircle2, AlertTriangle, Info, Clock } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
 import { NotificationService } from '../services/notificationService';
 import { Grievance, SystemNotification } from '../types';
 import { StatusBadge } from '../components/common/Badge';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { EmptyState } from '../components/common/EmptyState';
+import { SummaryStrip } from '../components/ui/Panel';
+import { Button } from '../components/ui/Button';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const StudentDashboard: React.FC = () => {
+  useDocumentTitle('Student Dashboard', 'Overview of your submitted grievances and recent updates.');
   const { user } = useAuth();
   const toast = useToast();
+
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const [{ items, isLive }, liveNotifs] = await Promise.all([
+        GrievanceService.getAllAsync(),
+        NotificationService.getAllAsync(),
+      ]);
+      const studentItems = isLive
+        ? items
+        : GrievanceService.getByStudent(user?.id, user?.email);
+      setGrievances(studentItems);
+      setNotifications(liveNotifs.slice(0, 5));
+    } catch {
+      setLoadError('Could not refresh your cases from the server. Showing locally cached records.');
+      setGrievances(GrievanceService.getByStudent(user?.id, user?.email));
+      setNotifications(NotificationService.getForUser('student', user?.id).slice(0, 5));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    const list = GrievanceService.getByStudent(user?.id);
-    setGrievances(list);
-    GrievanceService.getAllAsync().then((liveList) => {
-      if (liveList && liveList.length > 0) {
-        setGrievances(liveList);
-      }
-    }).catch(() => {});
-    const notifs = NotificationService.getForUser('student', user?.id);
-    setNotifications(notifs.slice(0, 5));
-  }, [user?.id]);
+    let cancelled = false;
+    Promise.all([GrievanceService.getAllAsync(), NotificationService.getAllAsync()])
+      .then(([{ items, isLive }, liveNotifs]) => {
+        if (cancelled) return;
+        const studentItems = isLive
+          ? items
+          : GrievanceService.getByStudent(user?.id, user?.email);
+        setGrievances(studentItems);
+        setNotifications(liveNotifs.slice(0, 5));
+        setLoadError('');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLoadError('Could not refresh your cases from the server. Showing locally cached records.');
+        setGrievances(GrievanceService.getByStudent(user?.id, user?.email));
+        setNotifications(NotificationService.getForUser('student', user?.id).slice(0, 5));
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.email]);
 
   const totalCount = grievances.length;
-  const activeCount = grievances.filter((g) => g.status === 'in_progress' || g.status === 'submitted').length;
-  const reviewCount = grievances.filter((g) => g.status === 'under_review' || g.status === 'information_requested').length;
-  const resolvedCount = grievances.filter((g) => g.status === 'resolved' || g.status === 'closed').length;
+  const activeCount = grievances.filter(
+    (g) => g.status === 'in_progress' || g.status === 'submitted'
+  ).length;
+  const reviewCount = grievances.filter(
+    (g) => g.status === 'under_review' || g.status === 'information_requested'
+  ).length;
+  const resolvedCount = grievances.filter(
+    (g) => g.status === 'resolved' || g.status === 'closed'
+  ).length;
 
   const handleExport = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(grievances, null, 2));
+    const blob = new Blob([JSON.stringify(grievances, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `GrievAI_Student_Report_${user?.studentId || 'Report'}.json`);
+    downloadAnchor.href = url;
+    downloadAnchor.download = `GrievAI_Cases_${user?.studentId || 'student'}.json`;
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
-    toast.success('Grievance dossier report exported successfully');
+    URL.revokeObjectURL(url);
+    toast.success('Case dossier exported as JSON.');
   };
 
+  const firstName = user?.name?.split(' ')[0] || 'Student';
+
   return (
-    <Layout userRoleLabel="Student Portal" userName={user?.name || 'Student'}>
-      {/* Header Section */}
-      <section className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+    <Layout userRoleLabel="Student Portal">
+      {/* Header */}
+      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-            Welcome back, {user?.name?.split(' ')[0] || 'Student'}
-          </h2>
-          <p className="text-xs md:text-sm text-gray-400 mt-1">
-            Real-time status overview of your academic, facility, and administrative grievance cases.
+          <h1>Welcome back, {firstName}</h1>
+          <p className="text-sm text-muted mt-1">
+            Track open complaints, review department responses, and submit new grievances.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleExport}
-            className="border border-[#2D3139] bg-[#10131a] hover:bg-[#171717] text-gray-200 text-xs font-semibold py-2.5 px-4 rounded-xl transition-colors flex items-center gap-2 shadow-sm"
-          >
-            <span className="material-symbols-outlined text-sm text-blue-400">download</span>
-            Export Dossier
-          </button>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Button variant="secondary" size="sm" onClick={handleExport} disabled={grievances.length === 0}>
+            <Download className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+            Export records
+          </Button>
           <Link
             to="/student/submit"
-            className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2.5 px-4 rounded-xl transition-all shadow-lg shadow-blue-600/30 flex items-center gap-1.5"
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-control bg-student hover:bg-student-hover text-surface text-xs font-medium transition-colors"
           >
-            <span className="material-symbols-outlined text-sm">add</span>
-            New Case
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>File a grievance</span>
           </Link>
         </div>
       </section>
 
-      {/* Bento Grid */}
-      <section className="grid grid-cols-1 md:grid-cols-12 gap-5 auto-rows-fr">
-        {/* Metric Cards (Cols 1-8) */}
-        <div className="md:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {/* Total Cases */}
-          <Link
-            to="/student/grievances"
-            className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-5 flex flex-col justify-between hover:border-blue-500/50 hover:bg-[#141822] transition-all group shadow-xl"
-          >
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[11px] font-mono uppercase tracking-wider">Total Filed</span>
-              <span className="material-symbols-outlined text-blue-400 group-hover:scale-110 transition-transform">
-                folder
-              </span>
-            </div>
-            <div className="text-3xl font-bold font-mono text-white mt-4">{totalCount}</div>
-          </Link>
-
-          {/* Active Cases */}
-          <Link
-            to="/student/grievances?status=in_progress"
-            className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-5 flex flex-col justify-between hover:border-blue-500/50 hover:bg-[#141822] transition-all group shadow-xl"
-          >
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[11px] font-mono uppercase tracking-wider">Active</span>
-              <span className="material-symbols-outlined text-blue-400 group-hover:scale-110 transition-transform">
-                bolt
-              </span>
-            </div>
-            <div className="text-3xl font-bold font-mono text-blue-400 mt-4">{activeCount}</div>
-          </Link>
-
-          {/* Under Review */}
-          <Link
-            to="/student/grievances?status=under_review"
-            className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-5 flex flex-col justify-between hover:border-amber-500/50 hover:bg-[#141822] transition-all group shadow-xl"
-          >
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[11px] font-mono uppercase tracking-wider">In Review</span>
-              <span className="material-symbols-outlined text-amber-400 group-hover:scale-110 transition-transform">
-                pending_actions
-              </span>
-            </div>
-            <div className="text-3xl font-bold font-mono text-amber-300 mt-4">{reviewCount}</div>
-          </Link>
-
-          {/* Resolved */}
-          <Link
-            to="/student/grievances?status=resolved"
-            className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-5 flex flex-col justify-between hover:border-emerald-500/50 hover:bg-[#141822] transition-all group shadow-xl"
-          >
-            <div className="flex items-center justify-between text-gray-400">
-              <span className="text-[11px] font-mono uppercase tracking-wider">Resolved</span>
-              <span className="material-symbols-outlined text-emerald-400 group-hover:scale-110 transition-transform">
-                task_alt
-              </span>
-            </div>
-            <div className="text-3xl font-bold font-mono text-emerald-400 mt-4">{resolvedCount}</div>
-          </Link>
+      {loadError && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-panel bg-status-warning-bg border border-status-warning-border text-xs text-status-warning flex items-center justify-between gap-3"
+        >
+          <span>{loadError}</span>
+          <Button variant="secondary" size="sm" onClick={loadData}>
+            Retry
+          </Button>
         </div>
+      )}
 
-        {/* Submit Grievance CTA Card (Cols 9-12) */}
-        <div className="md:col-span-4 bg-gradient-to-br from-[#121b2d] to-[#10131a] border border-blue-500/30 rounded-2xl p-6 flex flex-col justify-between relative overflow-hidden shadow-2xl">
-          <div className="absolute right-0 top-0 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl pointer-events-none"></div>
-          <div className="relative z-10 flex flex-col justify-between h-full">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-blue-500/20 text-blue-300 text-[10px] font-mono font-semibold uppercase tracking-wider mb-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
-                AI-Assisted Filing
+      {/* Top Asymmetric Band: Summary Strip (8 cols) + Filing Guidance Block (4 cols) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8 flex flex-col justify-between gap-5">
+          <SummaryStrip
+            items={[
+              { label: 'Total filed', value: totalCount, to: '/student/grievances' },
+              {
+                label: 'Active cases',
+                value: activeCount,
+                tone: 'info',
+                to: '/student/grievances?status=active',
+              },
+              {
+                label: 'Awaiting review',
+                value: reviewCount,
+                tone: 'warning',
+                to: '/student/grievances?status=under_review',
+              },
+              {
+                label: 'Resolved',
+                value: resolvedCount,
+                tone: 'success',
+                to: '/student/grievances?status=resolved',
+              },
+            ]}
+            renderItemWrapper={(item, content) => (
+              <Link
+                to={item.to || '/student/grievances'}
+                className="block h-full hover:bg-subtle/60 transition-colors"
+              >
+                {content}
+              </Link>
+            )}
+          />
+
+          {/* Recent Grievances Table */}
+          <div className="bg-surface border border-line rounded-panel overflow-hidden flex-1 flex flex-col">
+            <div className="px-5 py-3.5 border-b border-line bg-subtle/40 flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-ink">Recent submissions</h2>
+              <Link
+                to="/student/grievances"
+                className="text-xs font-medium text-student hover:underline"
+              >
+                View all cases
+              </Link>
+            </div>
+
+            {isLoading ? (
+              <div className="p-4">
+                <LoadingSkeleton rows={3} />
               </div>
-              <h3 className="text-lg font-bold text-white mb-1">File a New Grievance</h3>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                Autonomous triaging will classify, detect duplicates, and route your case directly to department chairs.
-              </p>
-            </div>
-            <Link
-              to="/student/submit"
-              className="mt-5 w-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs py-3 px-4 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-blue-600/30 active:scale-98"
-            >
-              <span className="material-symbols-outlined text-sm">edit_document</span>
-              Start Grievance Form
-            </Link>
-          </div>
-        </div>
-
-        {/* Recent Grievances List (Cols 1-8) */}
-        <div className="md:col-span-8 bg-[#10131a] border border-[#2D3139] rounded-2xl flex flex-col overflow-hidden shadow-xl">
-          <div className="p-5 border-b border-[#262626] flex justify-between items-center bg-[#12151c]">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-blue-400 text-lg">history</span>
-              <h3 className="text-sm font-bold text-white">Recent Case Submissions</h3>
-            </div>
-            <Link
-              to="/student/grievances"
-              className="text-blue-400 hover:text-blue-300 text-xs font-semibold transition-colors flex items-center gap-1"
-            >
-              View All Grievances
-              <span className="material-symbols-outlined text-sm">arrow_forward</span>
-            </Link>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            {grievances.length === 0 ? (
-              <div className="p-8 text-center text-xs text-gray-500 italic">
-                No grievances filed yet. Click "File a New Grievance" above to submit one.
+            ) : grievances.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  title="No grievances filed yet"
+                  description="Submit a facility, academic, IT, hostel, or finance issue to start tracking its SLA timeline."
+                  actionText="File a grievance"
+                  onAction={() => {
+                    window.location.assign('/student/submit');
+                  }}
+                />
               </div>
             ) : (
-              <div className="min-w-[600px]">
-                {/* Table Header */}
-                <div className="grid grid-cols-12 gap-4 px-5 py-3 border-b border-[#262626] bg-[#0d1017] text-[10px] font-mono uppercase text-gray-400 tracking-wider">
-                  <div className="col-span-4">Case ID / Subject</div>
-                  <div className="col-span-3">Department</div>
-                  <div className="col-span-3">Status</div>
-                  <div className="col-span-2 text-right">Filed Date</div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-line bg-canvas text-xs font-medium text-muted">
+                      <th className="py-2.5 px-4 sm:px-5">Case ID and subject</th>
+                      <th className="hidden sm:table-cell py-2.5 px-4">Department</th>
+                      <th className="py-2.5 px-4">Status</th>
+                      <th className="hidden md:table-cell py-2.5 px-5 text-right">Filed</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line text-sm">
+                    {grievances.slice(0, 5).map((g) => (
+                      <tr key={g.id} className="hover:bg-subtle/40 transition-colors">
+                        <td className="py-3 px-4 sm:px-5">
+                          <Link
+                            to={`/student/grievance/${g.id}`}
+                            className="flex flex-col min-w-0 group"
+                          >
+                            <span className="font-mono text-xs font-medium text-student group-hover:underline">
+                              {g.trackingCode || g.id}
+                            </span>
+                            <span className="font-medium text-ink truncate max-w-[190px] sm:max-w-[260px]">
+                              {g.title}
+                            </span>
+                          </Link>
+                        </td>
+                        <td className="hidden sm:table-cell py-3 px-4 text-xs text-muted">{g.department}</td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <StatusBadge status={g.status} />
+                        </td>
+                        <td className="hidden md:table-cell py-3 px-5 text-right font-mono text-xs text-muted tabular-nums whitespace-nowrap">
+                          {g.createdAt.slice(0, 10)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: SLA Standards + Recent Updates */}
+        <div className="lg:col-span-4 flex flex-col gap-6">
+          <div className="bg-surface border border-line border-t-4 border-t-student rounded-panel p-5 flex flex-col gap-3">
+            <h2 className="text-base font-semibold text-ink">Response windows by priority</h2>
+            <p className="text-xs text-muted leading-relaxed">
+              Every docket receives an automated priority classification and binding departmental
+              resolution window upon intake.
+            </p>
+            <dl className="grid grid-cols-3 gap-2 pt-2 border-t border-line text-xs">
+              <div>
+                <dt className="text-muted">Critical</dt>
+                <dd className="font-mono font-semibold text-status-danger mt-0.5 tabular-nums">12h</dd>
+              </div>
+              <div>
+                <dt className="text-muted">High</dt>
+                <dd className="font-mono font-semibold text-status-warning mt-0.5 tabular-nums">24h</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Standard</dt>
+                <dd className="font-mono font-semibold text-ink mt-0.5 tabular-nums">48–72h</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="bg-surface border border-line rounded-panel overflow-hidden flex-1 flex flex-col">
+            <div className="px-5 py-3.5 border-b border-line bg-subtle/40 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-ink">Recent updates</h2>
+              <Link
+                to="/student/notifications"
+                className="text-xs font-medium text-student hover:underline tabular-nums"
+              >
+                Inbox ({notifications.filter((n) => !n.read).length})
+              </Link>
+            </div>
+
+            <div className="divide-y divide-line flex-1">
+              {notifications.length === 0 ? (
+                <div className="p-6 text-center text-sm text-muted">
+                  No recent notifications.
                 </div>
-                {/* Rows */}
-                <div className="divide-y divide-[#1c202a]">
-                  {grievances.slice(0, 5).map((g) => (
+              ) : (
+                notifications.map((n) => {
+                  const Icon =
+                    n.type === 'success'
+                      ? CheckCircle2
+                      : n.type === 'alert' || n.type === 'warning'
+                        ? AlertTriangle
+                        : Info;
+                  const iconTone =
+                    n.type === 'success'
+                      ? 'text-status-success'
+                      : n.type === 'alert'
+                        ? 'text-status-danger'
+                        : n.type === 'warning'
+                          ? 'text-status-warning'
+                          : 'text-student';
+                  return (
                     <Link
-                      key={g.id}
-                      to={`/student/grievance/${g.id}`}
-                      className="grid grid-cols-12 gap-4 px-5 py-3.5 hover:bg-[#171b26] transition-colors items-center group text-xs"
+                      key={n.id}
+                      to={n.link || '/student/notifications'}
+                      className={`flex items-start gap-3 p-4 hover:bg-subtle/50 transition-colors ${!n.read ? 'bg-student-tint/25' : ''
+                        }`}
                     >
-                      <div className="col-span-4 flex flex-col min-w-0">
-                        <span className="font-mono text-blue-400 font-semibold group-hover:text-blue-300 transition-colors">
-                          {g.id}
+                      <Icon className={`w-4 h-4 shrink-0 mt-0.5 ${iconTone}`} aria-hidden="true" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-semibold text-ink leading-snug">{n.title}</p>
+                        <p className="text-xs text-muted mt-0.5 line-clamp-2">{n.message}</p>
+                        <span className="inline-flex items-center gap-1 text-[11px] text-muted mt-1 tabular-nums">
+                          <Clock className="w-3 h-3" aria-hidden="true" />
+                          {new Date(n.createdAt).toLocaleDateString()}
                         </span>
-                        <span className="text-gray-200 truncate font-medium">{g.title}</span>
-                      </div>
-                      <div className="col-span-3 text-gray-400 text-xs truncate">{g.department}</div>
-                      <div className="col-span-3">
-                        <StatusBadge status={g.status} />
-                      </div>
-                      <div className="col-span-2 text-right font-mono text-[11px] text-gray-400">
-                        {g.createdAt.slice(0, 10)}
                       </div>
                     </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Live Notification Feed (Cols 9-12) */}
-        <div className="md:col-span-4 bg-[#10131a] border border-[#2D3139] rounded-2xl flex flex-col overflow-hidden shadow-xl">
-          <div className="p-5 border-b border-[#262626] flex justify-between items-center bg-[#12151c]">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-purple-400 text-lg">notifications_active</span>
-              <h3 className="text-sm font-bold text-white">Live Updates</h3>
+                  );
+                })
+              )}
             </div>
-            <Link to="/student/notifications" className="text-xs text-gray-400 hover:text-white">
-              Inbox ({notifications.filter((n) => !n.read).length})
-            </Link>
-          </div>
-
-          <div className="overflow-y-auto flex-1 p-4 space-y-3 max-h-[360px]">
-            {notifications.length === 0 ? (
-              <div className="text-center py-8 text-xs text-gray-500 italic">No new notifications.</div>
-            ) : (
-              notifications.map((n) => (
-                <Link
-                  key={n.id}
-                  to={n.link || '/student/notifications'}
-                  className={`flex gap-3 p-3 rounded-xl border transition-all ${
-                    !n.read ? 'bg-blue-950/20 border-blue-500/30' : 'bg-[#141720] border-[#262626] opacity-80'
-                  }`}
-                >
-                  <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                      n.type === 'success'
-                        ? 'bg-emerald-500/20 text-emerald-400'
-                        : n.type === 'alert'
-                        ? 'bg-red-500/20 text-red-400'
-                        : n.type === 'warning'
-                        ? 'bg-amber-500/20 text-amber-400'
-                        : 'bg-blue-500/20 text-blue-400'
-                    }`}
-                  >
-                    <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>
-                      {n.type === 'success' ? 'check_circle' : n.type === 'alert' ? 'emergency' : 'update'}
-                    </span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-white leading-tight">{n.title}</p>
-                    <p className="text-[11px] text-gray-400 mt-0.5 line-clamp-2">{n.message}</p>
-                    <span className="text-[9px] font-mono text-gray-500 block mt-1">
-                      {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                </Link>
-              ))
-            )}
           </div>
         </div>
       </section>

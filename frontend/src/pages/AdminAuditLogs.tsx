@@ -1,231 +1,293 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useId } from 'react';
+import { Download, Search } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import { AuditService } from '../services/auditService';
 import { AuditLogEntry } from '../types';
+import { storage } from '../services/storage';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
+import { EmptyState } from '../components/common/EmptyState';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export const AdminAuditLogs: React.FC = () => {
+  useDocumentTitle('Institutional Audit Trail', 'Immutable log of status updates, escalations, and admin edits.');
   const toast = useToast();
-  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [logs] = useState<AuditLogEntry[]>(() => AuditService.getAll());
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
 
-  useEffect(() => {
-    setLogs(AuditService.getAll());
-  }, []);
-
   const handleExportCSV = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,ID,Timestamp,Actor,Role,Action,GrievanceID,Details\n' +
-      logs
-        .map(
-          (l) =>
-            `"${l.id}","${l.timestamp}","${l.actorName}","${l.actorRole}","${l.action}","${l.grievanceId || ''}","${l.details.replace(/"/g, '""')}"`
-        )
-        .join('\n');
+    const header = 'ID,Timestamp,Actor,Role,Action,GrievanceID,Details\n';
+    const rows = logs
+      .map(
+        (l) =>
+          `"${l.id}","${l.timestamp}","${l.actorName}","${l.actorRole}","${l.action}","${
+            l.grievanceId || ''
+          }","${l.details.replace(/"/g, '""')}"`
+      )
+      .join('\n');
 
-    const encodedUri = encodeURI(csvContent);
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `GrievAI_Audit_Trail_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.href = url;
+    link.download = `GrievAI_Audit_Trail_${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    toast.success('Audit trail exported as verified CSV');
+    URL.revokeObjectURL(url);
+    toast.success('Audit trail exported as CSV.');
   };
 
   const filtered = logs.filter((l) => {
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      l.actorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.action.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.details.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (l.grievanceId && l.grievanceId.toLowerCase().includes(searchQuery.toLowerCase()));
-
+      l.actorName.toLowerCase().includes(q) ||
+      l.action.toLowerCase().includes(q) ||
+      l.details.toLowerCase().includes(q) ||
+      (l.grievanceId && l.grievanceId.toLowerCase().includes(q));
     const matchesRole = roleFilter === 'ALL' || l.actorRole === roleFilter;
-
     return matchesSearch && matchesRole;
   });
 
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 w-full">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Institutional Audit Trail</h1>
-            <p className="text-xs text-gray-400 mt-1">
-              Cryptographically timestamped immutable event ledger of all system actions, status changes, and user escalations.
+            <h1>Institutional Audit Trail</h1>
+            <p className="text-sm text-muted mt-1">
+              Timestamped event ledger of case status changes, escalations, and configuration updates.
             </p>
           </div>
 
-          <button
-            onClick={handleExportCSV}
-            className="px-4 py-2.5 rounded-xl bg-[#171717] hover:bg-[#262626] border border-[#262626] text-white text-xs font-semibold flex items-center gap-2 transition-colors shadow-sm self-start sm:self-auto"
-          >
-            <span className="material-symbols-outlined text-sm text-amber-400">download</span>
-            Export CSV Log
-          </button>
+          <Button variant="secondary" size="sm" onClick={handleExportCSV}>
+            <Download className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+            Export CSV
+          </Button>
         </div>
 
-        {/* Filters */}
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 shadow-xl">
+        <div className="bg-surface border border-line rounded-panel p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="relative flex-1 max-w-md">
-            <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-sm">
-              search
-            </span>
+            <label htmlFor="audit-search" className="sr-only">
+              Search audit logs
+            </label>
+            <Search
+              className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
+              id="audit-search"
               type="text"
-              placeholder="Search audit actions, actors, case IDs..."
+              placeholder="Search actions, actors, or case IDs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl py-2.5 pl-10 pr-4 focus:outline-none focus:border-amber-500"
+              className={`${inputBaseClass} pl-9`}
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {['ALL', 'student', 'authority', 'admin', 'system'].map((role) => (
               <button
                 key={role}
+                type="button"
                 onClick={() => setRoleFilter(role)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all ${
-                  roleFilter === role ? 'bg-amber-600 text-white shadow' : 'bg-[#171717] text-gray-400 hover:text-white border border-[#262626]'
+                className={`px-3 py-1.5 rounded-control text-xs font-medium capitalize transition-colors border ${
+                  roleFilter === role
+                    ? 'bg-admin text-surface border-admin'
+                    : 'bg-canvas text-muted hover:text-ink border-line'
                 }`}
               >
-                {role === 'ALL' ? 'All Actors' : role}
+                {role === 'ALL' ? 'All actors' : role}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Audit Log Table */}
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[750px]">
-              <thead>
-                <tr className="border-b border-[#262626] bg-[#0d1017] text-[10px] font-mono uppercase text-gray-400 tracking-wider">
-                  <th className="py-3 px-5">Timestamp</th>
-                  <th className="py-3 px-4">Actor</th>
-                  <th className="py-3 px-4">Action</th>
-                  <th className="py-3 px-4">Associated Case</th>
-                  <th className="py-3 px-5">Event Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1c202a] text-xs">
-                {filtered.map((l) => (
-                  <tr key={l.id} className="hover:bg-[#171b26] transition-colors">
-                    <td className="py-3.5 px-5 font-mono text-[11px] text-gray-400 whitespace-nowrap">
-                      {new Date(l.timestamp).toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-white">{l.actorName}</p>
-                      <span className="text-[10px] font-mono text-gray-500 uppercase">{l.actorRole}</span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="font-mono text-amber-400 font-bold">{l.action}</span>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-blue-400">
-                      {l.grievanceId || <span className="text-gray-600">—</span>}
-                    </td>
-                    <td className="py-3.5 px-5 text-gray-300 max-w-sm leading-relaxed">{l.details}</td>
+        {filtered.length === 0 ? (
+          <EmptyState
+            title="No audit events match your filter"
+            description="Adjust the actor filter or search query to inspect other entries."
+            actionText="Clear filters"
+            onAction={() => {
+              setSearchQuery('');
+              setRoleFilter('ALL');
+            }}
+          />
+        ) : (
+          <div className="bg-surface border border-line rounded-panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[760px]">
+                <thead>
+                  <tr className="border-b border-line bg-subtle/50 text-xs font-medium text-muted">
+                    <th className="py-3 px-5">Timestamp</th>
+                    <th className="py-3 px-4">Actor</th>
+                    <th className="py-3 px-4">Action</th>
+                    <th className="py-3 px-4">Case ID</th>
+                    <th className="py-3 px-5">Details</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-line text-sm">
+                  {filtered.map((l) => (
+                    <tr key={l.id} className="hover:bg-subtle/35 transition-colors">
+                      <td className="py-3.5 px-5 font-mono text-xs text-muted whitespace-nowrap tabular-nums">
+                        {new Date(l.timestamp).toLocaleString()}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <p className="font-medium text-ink">{l.actorName}</p>
+                        <span className="text-xs text-muted capitalize">{l.actorRole}</span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span className="font-mono text-xs font-medium text-admin">{l.action}</span>
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-xs text-student">
+                        {l.grievanceId || <span className="text-muted">—</span>}
+                      </td>
+                      <td className="py-3.5 px-5 text-ink/90 max-w-sm leading-relaxed">
+                        {l.details}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </AdminLayout>
   );
 };
 
+interface SystemSettingsState {
+  minConfidence: number;
+  enableDuplicateAutoMerge: boolean;
+  aiDraftTone: string;
+  emergencyAlertRadius: string;
+}
+
+const DEFAULT_SYSTEM_SETTINGS: SystemSettingsState = {
+  minConfidence: 85,
+  enableDuplicateAutoMerge: true,
+  aiDraftTone: 'Formal & Empathetic',
+  emergencyAlertRadius: 'Building-Wide',
+};
+
 export const AdminSettings: React.FC = () => {
+  useDocumentTitle('System & AI Engine Configuration', 'Configure classification thresholds and broadcast scope.');
   const toast = useToast();
-  const [minConfidence, setMinConfidence] = useState(85);
-  const [enableDuplicateAutoMerge, setEnableDuplicateAutoMerge] = useState(true);
-  const [aiDraftTone, setAiDraftTone] = useState('Formal & Empathetic');
-  const [emergencyAlertRadius, setEmergencyAlertRadius] = useState('Building-Wide');
+  const saved = storage.get<SystemSettingsState>('grievai_system_settings', DEFAULT_SYSTEM_SETTINGS);
+
+  const [minConfidence, setMinConfidence] = useState(saved.minConfidence);
+  const [enableDuplicateAutoMerge, setEnableDuplicateAutoMerge] = useState(
+    saved.enableDuplicateAutoMerge
+  );
+  const [aiDraftTone, setAiDraftTone] = useState(saved.aiDraftTone);
+  const [emergencyAlertRadius, setEmergencyAlertRadius] = useState(saved.emergencyAlertRadius);
+
+  const confidenceId = useId();
+  const toneId = useId();
+  const radiusId = useId();
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success('System AI engine parameters and institution thresholds saved!');
+    storage.set<SystemSettingsState>('grievai_system_settings', {
+      minConfidence,
+      enableDuplicateAutoMerge,
+      aiDraftTone,
+      emergencyAlertRadius,
+    });
+    toast.success('System thresholds saved.');
   };
 
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 max-w-3xl mx-auto w-full">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">System & AI Engine Configuration</h1>
-          <p className="text-xs text-gray-400 mt-1">Fine-tune machine intelligence parameters, classification thresholds, and institutional security.</p>
+          <h1>System & AI Engine Configuration</h1>
+          <p className="text-sm text-muted mt-1">
+            Configure triage confidence floors, default draft tone, and advisory scope.
+          </p>
         </div>
 
-        <form onSubmit={handleSave} className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 sm:p-8 flex flex-col gap-5 shadow-2xl">
+        <form
+          onSubmit={handleSave}
+          className="bg-surface border border-line rounded-panel p-6 flex flex-col gap-5"
+        >
           <div className="flex flex-col gap-2">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider flex justify-between">
-              <span>NLP Classification Confidence Floor</span>
-              <span className="text-amber-400 font-bold font-mono">{minConfidence}%</span>
+            <label
+              htmlFor={confidenceId}
+              className="text-sm font-medium text-ink flex justify-between"
+            >
+              <span>Triage classification confidence floor</span>
+              <span className="font-mono font-semibold text-admin tabular-nums">
+                {minConfidence}%
+              </span>
             </label>
             <input
+              id={confidenceId}
               type="range"
               min={60}
               max={99}
               value={minConfidence}
               onChange={(e) => setMinConfidence(Number(e.target.value))}
-              className="accent-amber-500 cursor-pointer"
+              className="accent-admin cursor-pointer"
             />
-            <p className="text-[10px] text-gray-500">
-              Predictions below this threshold will flag for mandatory manual review by the Ombudsman intake desk.
+            <p className="text-xs text-muted">
+              Cases with lower classification confidence are flagged for manual review.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#262626]">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono text-gray-400 uppercase">Default AI Response Tone</label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-line">
+            <FormField id={toneId} label="Default response tone">
               <select
+                id={toneId}
                 value={aiDraftTone}
                 onChange={(e) => setAiDraftTone(e.target.value)}
-                className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-amber-500"
+                className={selectBaseClass}
               >
                 <option value="Formal & Empathetic">Formal & Empathetic</option>
                 <option value="Direct & Operational">Direct & Operational</option>
                 <option value="Executive Ombudsman">Executive Ombudsman</option>
               </select>
-            </div>
+            </FormField>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-mono text-gray-400 uppercase">Emergency Broadcast Scope</label>
+            <FormField id={radiusId} label="Emergency broadcast scope">
               <select
+                id={radiusId}
                 value={emergencyAlertRadius}
                 onChange={(e) => setEmergencyAlertRadius(e.target.value)}
-                className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-amber-500"
+                className={selectBaseClass}
               >
                 <option value="Building-Wide">Building-Wide</option>
                 <option value="Campus-Wide">Campus-Wide</option>
                 <option value="Department Only">Department Only</option>
               </select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="flex flex-col gap-3 pt-3 border-t border-[#262626]">
-            <label className="flex items-center justify-between p-3 rounded-xl bg-[#171717] border border-[#262626] cursor-pointer text-xs">
+          <div className="pt-3 border-t border-line">
+            <label className="flex items-start justify-between gap-3 p-3.5 rounded-control bg-canvas border border-line cursor-pointer text-sm">
               <div>
-                <p className="font-semibold text-white">Autonomous Duplicate Linking</p>
-                <p className="text-[10px] text-gray-400">Auto-attach incoming reports with &gt;85% cosine similarity to master tickets</p>
+                <span className="font-medium text-ink block">Automatic duplicate clustering</span>
+                <span className="text-xs text-muted">
+                  Suggest linking reports exceeding 85% similarity to active master tickets
+                </span>
               </div>
               <input
                 type="checkbox"
                 checked={enableDuplicateAutoMerge}
                 onChange={(e) => setEnableDuplicateAutoMerge(e.target.checked)}
-                className="rounded text-amber-600 focus:ring-0"
+                className="mt-1 rounded border-line-strong text-admin focus:ring-admin"
               />
             </label>
           </div>
 
-          <button
-            type="submit"
-            className="w-full py-3 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-amber-600/30"
-          >
-            Update System Parameters
-          </button>
+          <div className="pt-2">
+            <Button type="submit" tone="admin">
+              Save changes
+            </Button>
+          </div>
         </form>
       </div>
     </AdminLayout>

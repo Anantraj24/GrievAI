@@ -1,4 +1,5 @@
 import React from 'react';
+import { AlertCircle } from 'lucide-react';
 import { GrievanceStatus, PriorityLevel } from '../../types';
 
 interface StatusBadgeProps {
@@ -6,61 +7,67 @@ interface StatusBadgeProps {
   size?: 'sm' | 'md';
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'sm' }) => {
-  const getStyles = () => {
-    switch (status) {
-      case 'submitted':
-        return 'bg-blue-500/10 text-blue-400 border-blue-500/20';
-      case 'under_review':
-        return 'bg-amber-500/10 text-amber-400 border-amber-500/20';
-      case 'in_progress':
-        return 'bg-primary-container/20 text-[#3b82f6] border-[#3b82f6]/30';
-      case 'information_requested':
-        return 'bg-purple-500/10 text-purple-300 border-purple-500/20';
-      case 'resolved':
-        return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
-      case 'escalated':
-        return 'bg-red-500/10 text-red-400 border-red-500/20';
-      case 'duplicate_closed':
-        return 'bg-gray-500/10 text-gray-400 border-gray-500/20';
-      case 'closed':
-        return 'bg-gray-600/10 text-gray-400 border-gray-600/20';
-      default:
-        return 'bg-surface-variant text-on-surface-variant border-outline-variant';
-    }
-  };
+const statusConfig: Record<
+  GrievanceStatus,
+  { label: string; classes: string; dot: string }
+> = {
+  submitted: {
+    label: 'Submitted',
+    classes: 'bg-status-info-bg text-status-info border-status-info-border',
+    dot: 'bg-status-info',
+  },
+  under_review: {
+    label: 'Under review',
+    classes: 'bg-status-warning-bg text-status-warning border-status-warning-border',
+    dot: 'bg-status-warning',
+  },
+  in_progress: {
+    label: 'In progress',
+    classes: 'bg-student-tint text-student border-[#BFD3F8]',
+    dot: 'bg-student',
+  },
+  information_requested: {
+    label: 'Info requested',
+    classes: 'bg-authority-tint text-authority border-[#B5DFDC]',
+    dot: 'bg-authority',
+  },
+  resolved: {
+    label: 'Resolved',
+    classes: 'bg-status-success-bg text-status-success border-status-success-border',
+    dot: 'bg-status-success',
+  },
+  escalated: {
+    label: 'Escalated',
+    classes: 'bg-status-danger-bg text-status-danger border-status-danger-border',
+    dot: 'bg-status-danger',
+  },
+  duplicate_closed: {
+    label: 'Merged duplicate',
+    classes: 'bg-subtle text-muted border-line',
+    dot: 'bg-muted',
+  },
+  closed: {
+    label: 'Closed',
+    classes: 'bg-subtle text-muted border-line',
+    dot: 'bg-muted',
+  },
+};
 
-  const getLabel = () => {
-    switch (status) {
-      case 'submitted':
-        return 'Submitted';
-      case 'under_review':
-        return 'Under Review';
-      case 'in_progress':
-        return 'In Progress';
-      case 'information_requested':
-        return 'Info Requested';
-      case 'resolved':
-        return 'Resolved';
-      case 'escalated':
-        return 'Escalated';
-      case 'duplicate_closed':
-        return 'Duplicate Closed';
-      case 'closed':
-        return 'Closed';
-      default:
-        return status;
-    }
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'sm' }) => {
+  const cfg = statusConfig[status] || {
+    label: status,
+    classes: 'bg-subtle text-muted border-line',
+    dot: 'bg-muted',
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-label-md font-medium border rounded-md uppercase tracking-wider ${
-        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1 text-xs'
-      } ${getStyles()}`}
+      className={`inline-flex items-center gap-1.5 rounded-tag border font-medium whitespace-nowrap ${
+        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
+      } ${cfg.classes}`}
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-      {getLabel()}
+      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} aria-hidden="true" />
+      <span>{cfg.label}</span>
     </span>
   );
 };
@@ -70,34 +77,25 @@ interface PriorityBadgeProps {
   size?: 'sm' | 'md';
 }
 
-export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ priority, size = 'sm' }) => {
-  const getStyles = () => {
-    switch (priority) {
-      case 'CRITICAL':
-        return 'bg-red-500/20 text-red-400 border-red-500/30';
-      case 'HIGH':
-        return 'bg-amber-500/20 text-amber-300 border-amber-500/30';
-      case 'MEDIUM':
-        return 'bg-blue-500/15 text-blue-300 border-blue-500/25';
-      case 'LOW':
-        return 'bg-gray-500/15 text-gray-300 border-gray-500/25';
-      default:
-        return 'bg-surface-variant text-on-surface-variant border-outline-variant';
-    }
-  };
+const priorityConfig: Record<PriorityLevel, string> = {
+  CRITICAL: 'bg-status-danger-bg text-status-danger border-status-danger-border',
+  HIGH: 'bg-status-warning-bg text-status-warning border-status-warning-border',
+  MEDIUM: 'bg-status-info-bg text-status-info border-status-info-border',
+  LOW: 'bg-subtle text-muted border-line',
+};
 
+export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ priority, size = 'sm' }) => {
+  const styles = priorityConfig[priority] || 'bg-subtle text-muted border-line';
   return (
     <span
-      className={`inline-flex items-center gap-1 font-label-md font-semibold border rounded ${
+      className={`inline-flex items-center gap-1 rounded-tag border font-semibold whitespace-nowrap ${
         size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-      } ${getStyles()}`}
+      } ${styles}`}
     >
       {priority === 'CRITICAL' && (
-        <span className="material-symbols-outlined text-[12px] animate-pulse" style={{ fontVariationSettings: "'FILL' 1" }}>
-          error
-        </span>
+        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
       )}
-      {priority}
+      <span>{priority}</span>
     </span>
   );
 };

@@ -1,81 +1,152 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { Upload, X, FileText, Image as ImageIcon, Send, Info } from 'lucide-react';
 import Layout from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
+import { AdminService } from '../services/adminService';
 import { AIEngine } from '../services/aiEngine';
-import { AIAnalysisResult } from '../types';
+import { AIAnalysisResult, Category } from '../types';
 import { AIInsightCard } from '../components/common/AIInsightCard';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+const FALLBACK_CATEGORIES = [
+  'Estate & Campus Facilities',
+  'Academic Affairs',
+  'IT & Digital Services',
+  'Hostel & Residence',
+  'Campus Safety & Harassment',
+  'Finance & Accounts',
+];
 
 const SubmitGrievance: React.FC = () => {
+  useDocumentTitle('File a grievance', 'Submit an institutional grievance with supporting evidence.');
   const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
 
+  const titleId = useId();
+  const descId = useId();
+  const locationId = useId();
+  const categoryId = useId();
+  const fileInputId = useId();
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('');
-  const [attachments, setAttachments] = useState<Array<{ name: string; size: string; type: string; url: string }>>([]);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [isAnonymous, setIsAnonymous] = useState(false);
+  const [categories, setCategories] = useState<Category[]>(() =>
+    user?.role === 'admin' ? [] : AdminService.getCategories()
+  );
+  const [attachments, setAttachments] = useState<
+    Array<{ name: string; size: string; type: string; url: string }>
+  >([]);
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [liveAnalysis, setLiveAnalysis] = useState<AIAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  // Debounced real-time AI live analysis
   useEffect(() => {
-    if (description.trim().length > 15) {
-      setIsAnalyzing(true);
-      const timer = setTimeout(() => {
-        const result = AIEngine.analyze(description, location);
-        setLiveAnalysis(result);
-        if (!category) {
-          setCategory(result.category);
+    if (user?.role !== 'admin') return;
+    let cancelled = false;
+    AdminService.getCategoriesAsync()
+      .then((cats) => {
+        if (!cancelled && Array.isArray(cats)) {
+          setCategories(cats);
         }
-        setIsAnalyzing(false);
-      }, 350);
-      return () => clearTimeout(timer);
-    } else {
-      setLiveAnalysis(null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.role]);
+
+  // Debounced advisory triage preview
+  useEffect(() => {
+    const trimmed = description.trim();
+    if (trimmed.length <= 15) {
+      return;
     }
-  }, [description, location, category]);
+
+    const startTimer = setTimeout(() => {
+      setIsAnalyzing(true);
+    }, 80);
+
+    const analyzeTimer = setTimeout(() => {
+      const result = AIEngine.analyze(trimmed, location);
+      setLiveAnalysis(result);
+      setIsAnalyzing(false);
+    }, 350);
+
+    return () => {
+      clearTimeout(startTimer);
+      clearTimeout(analyzeTimer);
+    };
+  }, [description, location]);
+
+  const shownAnalysis = description.trim().length > 15 ? liveAnalysis : null;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const newAtt = {
-        name: file.name,
-        size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
-        type: file.type || 'image/jpeg',
-        url: file.type.startsWith('image')
-          ? URL.createObjectURL(file)
-          : 'https://images.unsplash.com/photo-1584992236310-6edddc08acff?w=600&auto=format&fit=crop&q=80',
-      };
-      setAttachments((prev) => [...prev, newAtt]);
-      setUploadedFiles((prev) => [...prev, file]);
-      toast.info(`Attached file: ${file.name}`);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > MAX_FILE_BYTES) {
+      toast.error(`${file.name} exceeds the 10 MB upload limit.`);
+      e.target.value = '';
+      return;
     }
+
+    const newAtt = {
+      name: file.name,
+      size: `${Math.max(0.1, file.size / (1024 * 1024)).toFixed(1)} MB`,
+      type: file.type || 'application/octet-stream',
+      url: file.type.startsWith('image/') ? URL.createObjectURL(file) : '',
+    };
+    setAttachments((prev) => [...prev, newAtt]);
+    setUploadedFiles((prev) => [...prev, file]);
+    toast.info(`Attached ${file.name}.`);
+    e.target.value = '';
   };
 
   const removeAttachment = (index: number) => {
-    setAttachments((prev) => prev.filter((_, i) => i !== index));
+    setAttachments((prev) => {
+      const target = prev[index];
+      if (target?.url.startsWith('blob:')) {
+        URL.revokeObjectURL(target.url);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
     setUploadedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!description.trim()) {
-      toast.warning('Please provide a description of the issue.');
+      toast.warning('Provide a description of the issue before submitting.');
       return;
     }
 
     setIsSubmitting(true);
     try {
+      const matchedCategory = categories.find(
+        (c) => c.id === selectedCategory || c.name === selectedCategory
+      );
+
       let created = await GrievanceService.createAsync({
         title: title.trim() || undefined,
         description: description.trim(),
         location: location.trim() || 'Campus Facilities',
+        category_id:
+          matchedCategory && /^[0-9a-f-]{36}$/i.test(matchedCategory.id)
+            ? matchedCategory.id
+            : undefined,
+        is_anonymous: isAnonymous,
       });
 
       if (!created) {
@@ -83,223 +154,255 @@ const SubmitGrievance: React.FC = () => {
           title: title.trim() || undefined,
           description: description.trim(),
           location: location.trim() || 'Campus Facilities',
-          category: category || undefined,
+          category: matchedCategory?.name || selectedCategory || undefined,
           studentId: user?.id || 'usr_student_01',
-          studentName: user?.name || 'Student',
+          studentName: isAnonymous ? 'Anonymous Student' : user?.name || 'Student',
           studentEmail: user?.email || 'student@institution.edu',
           attachments,
         });
       }
 
-      // Upload evidence files to backend after grievance creation
       if (created?.id && uploadedFiles.length > 0) {
-        await Promise.allSettled(
+        const uploadResults = await Promise.allSettled(
           uploadedFiles.map((f) => GrievanceService.uploadEvidenceAsync(created!.id, f))
         );
+        const failed = uploadResults.filter((r) => r.status === 'rejected').length;
+        if (failed > 0) {
+          toast.warning(
+            `Case recorded, but ${failed} attachment(s) could not upload. You can retry from the case page.`
+          );
+        }
       }
 
-      toast.success(`Grievance #${created.trackingCode || created.id} submitted successfully!`);
+      toast.success(`Grievance ${created.trackingCode || created.id} recorded.`);
       navigate('/student/success', { state: { grievance: created } });
     } catch {
-      toast.error('Failed to submit grievance. Please retry.');
+      toast.error('Unable to submit grievance right now. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const categoryOptions =
+    categories.length > 0
+      ? categories.map((c) => ({ value: c.id, label: c.name }))
+      : FALLBACK_CATEGORIES.map((name) => ({ value: name, label: name }));
+
   return (
-    <Layout userRoleLabel="Student Portal" userName={user?.name || 'Student'}>
-      <div className="flex flex-col gap-6 max-w-5xl mx-auto w-full">
-        {/* Page Header */}
-        <div className="flex flex-col gap-1 text-center sm:text-left">
-          <div className="inline-flex items-center gap-2 text-xs font-mono text-blue-400 font-semibold mb-1">
-            <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-            AUTONOMOUS CASE TRIAGING PIPELINE
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">File an Institutional Grievance</h1>
-          <p className="text-xs sm:text-sm text-gray-400">
-            Provide details of your academic, facility, or residential grievance. Our local AI engine will classify and route it to the responsible authority.
+    <Layout userRoleLabel="Student Portal">
+      <div className="flex flex-col gap-6 max-w-6xl mx-auto w-full">
+        <div>
+          <h1>File an Institutional Grievance</h1>
+          <p className="text-sm text-muted mt-1 max-w-[65ch]">
+            Describe the academic, facility, IT, hostel, or financial issue clearly. Triage will
+            assign a category, priority, and target resolution deadline.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Main Form (Left 7 cols) */}
-          <form onSubmit={handleSubmit} className="lg:col-span-7 flex flex-col gap-5 bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 shadow-xl">
-            {/* Subject/Title (Optional) */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-mono text-gray-400 uppercase tracking-wider flex items-center justify-between">
-                <span>Case Headline (Optional)</span>
-                <span className="text-[10px] text-gray-500">AI can auto-generate this</span>
-              </label>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Form */}
+          <form
+            onSubmit={handleSubmit}
+            className="lg:col-span-7 bg-surface border border-line rounded-panel p-5 sm:p-6 flex flex-col gap-5"
+          >
+            <FormField
+              id={titleId}
+              label="Case headline"
+              hint="Optional — generated from your description if left blank."
+            >
               <input
+                id={titleId}
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. AC leaking water in Lab 402 onto computer desks"
-                className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3.5 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                className={inputBaseClass}
               />
-            </div>
+            </FormField>
 
-            {/* Natural Language Description */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-mono text-gray-400 uppercase tracking-wider flex items-center justify-between">
-                <span>Detailed Description *</span>
-                {isAnalyzing && (
-                  <span className="text-[10px] font-mono text-purple-400 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[12px] animate-spin">sync</span>
-                    Analyzing NLP signals...
-                  </span>
-                )}
-              </label>
+            <FormField
+              id={descId}
+              label="Detailed description"
+              required
+              rightSlot={
+                isAnalyzing ? (
+                  <span className="text-xs text-student">Updating triage preview...</span>
+                ) : null
+              }
+            >
               <textarea
+                id={descId}
                 required
                 rows={6}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe what happened in detail, including time of incident, equipment or courses affected, and any safety hazards..."
-                className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-4 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 resize-none leading-relaxed"
+                className={`${inputBaseClass} resize-y leading-relaxed`}
               />
-            </div>
+            </FormField>
 
-            {/* Location & Category Selectors */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">Campus Location</label>
+              <FormField id={locationId} label="Campus location">
                 <input
+                  id={locationId}
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="e.g. Academic Block 4, Lab 402"
-                  className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500"
+                  className={inputBaseClass}
                 />
-              </div>
+              </FormField>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">Category Override</label>
+              <FormField id={categoryId} label="Category">
                 <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500 cursor-pointer"
+                  id={categoryId}
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className={selectBaseClass}
                 >
-                  <option value="">Auto-Detect (Recommended)</option>
-                  <option value="Estate & Campus Facilities">Estate & Campus Facilities</option>
-                  <option value="Academic Affairs">Academic Affairs</option>
-                  <option value="IT & Digital Services">IT & Digital Services</option>
-                  <option value="Hostel & Residence">Hostel & Residence</option>
-                  <option value="Campus Safety & Harassment">Campus Safety & Harassment</option>
-                  <option value="Finance & Accounts">Finance & Accounts</option>
+                  <option value="">Auto-detect from description</option>
+                  {categoryOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
-              </div>
+              </FormField>
             </div>
 
-            {/* Evidence & Attachment Upload */}
-            <div className="flex flex-col gap-2">
-              <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-                Photo Evidence & Documents (Optional)
-              </label>
-
-              <label className="border-2 border-dashed border-[#2D3139] hover:border-blue-500/50 bg-[#171717]/50 hover:bg-[#171717] rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition-all group">
-                <input type="file" onChange={handleFileUpload} className="hidden" accept="image/*,.pdf" />
-                <span className="material-symbols-outlined text-3xl text-gray-500 group-hover:text-blue-400 transition-colors mb-2">
-                  cloud_upload
+            {/* Anonymous toggle */}
+            <label className="flex items-start gap-2.5 p-3 rounded-control bg-canvas border border-line cursor-pointer text-sm">
+              <input
+                type="checkbox"
+                checked={isAnonymous}
+                onChange={(e) => setIsAnonymous(e.target.checked)}
+                className="mt-0.5 rounded border-line-strong text-student focus:ring-student"
+              />
+              <span>
+                <span className="font-medium text-ink block">Submit anonymously</span>
+                <span className="text-xs text-muted">
+                  Hides your name and email from non-staff views while keeping status tracking active.
                 </span>
-                <p className="text-xs font-semibold text-gray-200">Click to upload photo or document</p>
-                <p className="text-[10px] text-gray-500 font-mono mt-0.5">JPG, PNG, PDF (Up to 10MB)</p>
+              </span>
+            </label>
+
+            {/* File Attachments */}
+            <div className="flex flex-col gap-2">
+              <label htmlFor={fileInputId} className="text-sm font-medium text-ink">
+                Photo evidence and documents (optional)
               </label>
 
-              {/* Uploaded Files List */}
+              <label
+                htmlFor={fileInputId}
+                className="border border-dashed border-line-strong hover:border-student bg-canvas hover:bg-subtle/50 rounded-panel p-5 flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+              >
+                <input
+                  id={fileInputId}
+                  type="file"
+                  onChange={handleFileUpload}
+                  className="sr-only"
+                  accept="image/*,.pdf,.doc,.docx"
+                />
+                <Upload className="w-5 h-5 text-muted mb-2" aria-hidden="true" />
+                <span className="text-sm font-medium text-ink">
+                  Choose a photo or document to attach
+                </span>
+                <span className="text-xs text-muted mt-0.5">
+                  JPG, PNG, WEBP, PDF, or DOCX up to 10 MB
+                </span>
+              </label>
+
               {attachments.length > 0 && (
-                <div className="flex flex-col gap-2 mt-1">
+                <ul className="flex flex-col gap-2 mt-1">
                   {attachments.map((att, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-2.5 bg-[#171717] border border-[#262626] rounded-xl text-xs"
+                    <li
+                      key={`${att.name}-${i}`}
+                      className="flex items-center justify-between gap-3 px-3 py-2 bg-canvas border border-line rounded-control text-sm"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="material-symbols-outlined text-blue-400 text-base">image</span>
-                        <span className="text-white truncate font-medium">{att.name}</span>
-                        <span className="text-[10px] text-gray-500 font-mono shrink-0">({att.size})</span>
-                      </div>
+                      <span className="flex items-center gap-2 min-w-0">
+                        {att.type.startsWith('image/') ? (
+                          <ImageIcon className="w-4 h-4 text-student shrink-0" aria-hidden="true" />
+                        ) : (
+                          <FileText className="w-4 h-4 text-student shrink-0" aria-hidden="true" />
+                        )}
+                        <span className="font-medium text-ink truncate">{att.name}</span>
+                        <span className="text-xs text-muted tabular-nums shrink-0">
+                          ({att.size})
+                        </span>
+                      </span>
                       <button
                         type="button"
                         onClick={() => removeAttachment(i)}
-                        className="text-gray-500 hover:text-red-400 p-1"
+                        aria-label={`Remove ${att.name}`}
+                        className="text-muted hover:text-status-danger p-1 rounded-control"
                       >
-                        <span className="material-symbols-outlined text-base">close</span>
+                        <X className="w-4 h-4" aria-hidden="true" />
                       </button>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
             </div>
 
-            {/* Submit Action */}
-            <div className="flex items-center justify-between pt-4 border-t border-[#262626] mt-2">
+            <div className="flex items-center justify-between gap-3 pt-4 border-t border-line">
               <Link
                 to="/student/dashboard"
-                className="px-4 py-2.5 rounded-xl text-xs font-semibold text-gray-400 hover:text-white transition-colors"
+                className="text-sm font-medium text-muted hover:text-ink transition-colors"
               >
                 Cancel
               </Link>
 
-              <button
+              <Button
                 type="submit"
-                disabled={isSubmitting || !description.trim()}
-                className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-blue-600/30 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-98"
+                loading={isSubmitting}
+                loadingLabel="Submitting grievance..."
+                disabled={!description.trim()}
               >
-                <span className="material-symbols-outlined text-sm">send</span>
-                {isSubmitting ? 'Submitting & Routing...' : 'Submit Grievance Docket'}
-              </button>
+                <Send className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+                Submit Grievance Docket
+              </Button>
             </div>
           </form>
 
-          {/* Real-time AI Analysis Sidebar (Right 5 cols) */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
+          {/* Live Triage Preview */}
+          <aside className="lg:col-span-5 flex flex-col gap-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-purple-400 text-base" style={{ fontVariationSettings: "'FILL' 1" }}>
-                  auto_awesome
-                </span>
-                Live AI Triage Inspector
-              </h3>
-              {liveAnalysis && (
-                <span className="text-[10px] font-mono text-emerald-400 font-bold bg-emerald-950/30 px-2 py-0.5 rounded border border-emerald-500/30">
-                  Ready to Route
+              <h2 className="text-sm font-semibold text-ink">Live triage preview</h2>
+              {shownAnalysis && (
+                <span className="text-xs font-medium px-2 py-0.5 rounded-tag bg-status-success-bg text-status-success border border-status-success-border">
+                  Preview ready
                 </span>
               )}
             </div>
 
-            {liveAnalysis ? (
-              <div className="flex flex-col gap-4 animate-slide-in">
-                <AIInsightCard analysis={liveAnalysis} />
+            {shownAnalysis ? (
+              <div className="flex flex-col gap-4 animate-panel-enter">
+                <AIInsightCard analysis={shownAnalysis} />
 
-                {/* Duplicate Alert CTA if duplicate found */}
-                {liveAnalysis.similarGrievances.length > 0 && (
-                  <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-4 flex flex-col gap-2 shadow-lg">
-                    <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase">
-                      <span className="material-symbols-outlined text-base">info</span>
-                      Similar Complaint Already In Progress
+                {shownAnalysis.similarGrievances.length > 0 && (
+                  <div className="bg-status-warning-bg border border-status-warning-border rounded-panel p-4 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2 text-status-warning text-xs font-semibold">
+                      <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>Similar report already active</span>
                     </div>
-                    <p className="text-xs text-gray-300 leading-relaxed">
-                      Case #{liveAnalysis.similarGrievances[0].id} was filed previously for this area. Submitting this will automatically link your docket to the active master ticket for expedited resolution.
+                    <p className="text-xs text-ink/85 leading-relaxed">
+                      Case <span className="font-mono">{shownAnalysis.similarGrievances[0].id}</span>{' '}
+                      covers a closely related issue in this area. Submitting will still register your
+                      docket and flag it for linked resolution.
                     </p>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="bg-[#10131a] border border-dashed border-[#2D3139] rounded-2xl p-8 flex flex-col items-center justify-center text-center gap-3 min-h-[320px]">
-                <div className="w-12 h-12 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400">
-                  <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: "'FILL' 0" }}>
-                    psychology
-                  </span>
-                </div>
-                <h4 className="text-xs font-bold text-gray-300 uppercase tracking-wide">Live AI Preview Awaiting Input</h4>
-                <p className="text-xs text-gray-500 max-w-xs leading-relaxed">
-                  Start typing your description on the left. The neural analyzer will evaluate category confidence, severity, and existing duplicate complaints in real time.
+              <div className="bg-surface border border-dashed border-line rounded-panel p-8 flex flex-col items-center justify-center text-center gap-2 min-h-[260px]">
+                <h3 className="text-sm font-semibold text-ink">Triage preview awaits input</h3>
+                <p className="text-xs text-muted max-w-xs leading-relaxed">
+                  Enter at least 16 characters in the description to preview the predicted
+                  department, urgency level, and similar open cases.
                 </p>
               </div>
             )}
-          </div>
+          </aside>
         </div>
       </div>
     </Layout>

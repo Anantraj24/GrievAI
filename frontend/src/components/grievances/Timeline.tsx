@@ -1,4 +1,15 @@
 import React from 'react';
+import {
+  FileText,
+  SlidersHorizontal,
+  UserCheck,
+  RefreshCw,
+  MessageSquare,
+  AlertTriangle,
+  CheckCircle2,
+  Star,
+  CircleDot,
+} from 'lucide-react';
 import { TimelineEvent } from '../../types';
 
 interface TimelineProps {
@@ -6,83 +17,89 @@ interface TimelineProps {
 }
 
 export const Timeline: React.FC<TimelineProps> = ({ events }) => {
-  const getIcon = (type: TimelineEvent['type']) => {
+  const renderIcon = (type: TimelineEvent['type']) => {
     switch (type) {
       case 'submission':
-        return 'edit_document';
+        return <FileText className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'ai_analysis':
-        return 'auto_awesome';
+        return <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'assignment':
-        return 'assignment_ind';
+        return <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'status_change':
-        return 'update';
+        return <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'comment':
-        return 'chat_bubble';
+        return <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'escalation':
-        return 'warning';
+        return <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'resolution':
-        return 'task_alt';
+        return <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />;
       case 'feedback':
-        return 'star';
+        return <Star className="w-3.5 h-3.5" aria-hidden="true" />;
       default:
-        return 'radio_button_checked';
+        return <CircleDot className="w-3.5 h-3.5" aria-hidden="true" />;
     }
   };
 
   const getColor = (type: TimelineEvent['type']) => {
     switch (type) {
       case 'submission':
-        return 'text-blue-400 bg-blue-500/15 border-blue-500/30';
+        return 'text-status-info bg-status-info-bg border-status-info-border';
       case 'ai_analysis':
-        return 'text-purple-400 bg-purple-500/15 border-purple-500/30';
+        return 'text-authority bg-authority-tint border-[#B5DFDC]';
       case 'assignment':
-        return 'text-cyan-400 bg-cyan-500/15 border-cyan-500/30';
+        return 'text-student bg-student-tint border-[#BFD3F8]';
       case 'status_change':
-        return 'text-amber-400 bg-amber-500/15 border-amber-500/30';
-      case 'comment':
-        return 'text-gray-300 bg-gray-700/30 border-gray-600/30';
+        return 'text-status-warning bg-status-warning-bg border-status-warning-border';
       case 'escalation':
-        return 'text-red-400 bg-red-500/20 border-red-500/30';
+        return 'text-status-danger bg-status-danger-bg border-status-danger-border';
       case 'resolution':
-        return 'text-emerald-400 bg-emerald-500/20 border-emerald-500/30';
+        return 'text-status-success bg-status-success-bg border-status-success-border';
       case 'feedback':
-        return 'text-amber-300 bg-amber-500/20 border-amber-500/30';
+        return 'text-status-warning bg-status-warning-bg border-status-warning-border';
       default:
-        return 'text-gray-400 bg-gray-800 border-gray-700';
+        return 'text-muted bg-subtle border-line';
     }
   };
 
+  if (events.length === 0) {
+    return (
+      <p className="text-sm text-muted py-4">
+        No status transitions have been recorded on this docket yet.
+      </p>
+    );
+  }
+
   return (
-    <div className="relative pl-6 space-y-6 before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#262626]">
+    <ol className="relative pl-7 space-y-4 before:absolute before:left-3 before:top-2 before:bottom-2 before:w-px before:bg-line">
       {events.map((ev, index) => (
-        <div key={ev.id || index} className="relative flex items-start gap-4 group">
-          {/* Node Icon */}
+        <li key={ev.id || index} className="relative flex items-start gap-3">
           <div
-            className={`absolute -left-6 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 z-10 transition-transform group-hover:scale-110 ${getColor(
+            className={`absolute -left-7 w-6 h-6 rounded-full border flex items-center justify-center shrink-0 z-10 ${getColor(
               ev.type
             )}`}
           >
-            <span className="material-symbols-outlined text-[13px]" style={{ fontVariationSettings: "'FILL' 1" }}>
-              {getIcon(ev.type)}
-            </span>
+            {renderIcon(ev.type)}
           </div>
 
-          {/* Card Content */}
-          <div className="flex-1 bg-[#10131a] border border-[#262626] rounded-lg p-3.5 hover:border-gray-700 transition-colors">
+          <div className="flex-1 bg-canvas border border-line rounded-control p-3.5">
             <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
-              <h5 className="text-xs font-semibold text-white tracking-wide">{ev.title}</h5>
-              <span className="text-[10px] font-mono text-gray-500">{new Date(ev.timestamp).toLocaleString()}</span>
+              <h4 className="text-sm font-semibold text-ink">{ev.title}</h4>
+              <time
+                dateTime={ev.timestamp}
+                className="text-xs text-muted tabular-nums"
+              >
+                {new Date(ev.timestamp).toLocaleString()}
+              </time>
             </div>
-            <p className="text-xs text-gray-300 leading-relaxed">{ev.description}</p>
-            <div className="flex items-center gap-2 mt-2 pt-2 border-t border-[#1c202a] text-[10px] text-gray-400">
-              <span className="font-mono uppercase">Actor:</span>
-              <span className="text-gray-200 font-medium">{ev.actor}</span>
-              <span className="text-gray-600">•</span>
-              <span className="capitalize text-gray-400">{ev.actorRole}</span>
+            <p className="text-sm text-ink/85 leading-relaxed max-w-[68ch]">{ev.description}</p>
+            <div className="flex items-center gap-2 mt-2 pt-2 border-t border-line text-xs text-muted">
+              <span>Recorded by</span>
+              <span className="font-medium text-ink">{ev.actor}</span>
+              <span className="capitalize">({ev.actorRole})</span>
             </div>
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 };

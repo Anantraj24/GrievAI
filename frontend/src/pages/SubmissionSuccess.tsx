@@ -1,112 +1,127 @@
-import React, { useEffect } from 'react';
-import { useLocation, Link, useNavigate } from 'react-router-dom';
-import confetti from 'canvas-confetti';
+import React from 'react';
+import { useLocation, Link } from 'react-router-dom';
+import { CheckCircle2, Copy, Eye, LayoutDashboard, Printer } from 'lucide-react';
 import Layout from '../components/Layout';
 import { Grievance } from '../types';
 import { PriorityBadge } from '../components/common/Badge';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const SubmissionSuccess: React.FC = () => {
+  useDocumentTitle('Submission Confirmed', 'Your grievance has been recorded in the registry.');
   const location = useLocation();
-  const navigate = useNavigate();
   const toast = useToast();
 
   const grievance: Grievance | undefined = location.state?.grievance;
 
-  useEffect(() => {
-    // Fire confetti celebration
-    confetti({
-      particleCount: 75,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ['#3b82f6', '#8a4cfc', '#10b981', '#ffffff'],
-    });
-  }, []);
-
-  const copyTracking = () => {
-    const code = grievance?.trackingCode || 'TRK-2024-X';
-    navigator.clipboard.writeText(code);
-    toast.success(`Copied tracking code ${code} to clipboard`);
+  const copyTracking = async () => {
+    const code = grievance?.trackingCode || 'TRK-2026-0001';
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success(`Copied tracking code ${code} to clipboard.`);
+    } catch {
+      toast.info(`Tracking code: ${code}`);
+    }
   };
 
+  const prioritySlaLabel =
+    grievance?.priority === 'CRITICAL'
+      ? 'Within 12 hours'
+      : grievance?.priority === 'HIGH'
+        ? 'Within 24 hours'
+        : grievance?.priority === 'LOW'
+          ? 'Within 72 hours'
+          : 'Within 48 hours';
+
   return (
-    <Layout userRoleLabel="Student Portal" userName={grievance?.studentName || 'Student'}>
-      <div className="flex flex-col items-center justify-center max-w-2xl mx-auto w-full my-4">
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-8 sm:p-10 w-full flex flex-col items-center text-center shadow-2xl relative overflow-hidden animate-slide-in">
-          {/* Top Checkmark Graphic */}
-          <div className="w-16 h-16 rounded-3xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-5 shadow-xl shadow-emerald-950/40">
-            <span className="material-symbols-outlined text-4xl" style={{ fontVariationSettings: "'FILL' 1" }}>
-              verified
-            </span>
+    <Layout userRoleLabel="Student Portal">
+      <div className="max-w-2xl mx-auto w-full my-4">
+        <div className="bg-surface border border-line rounded-panel p-6 sm:p-8 flex flex-col gap-6">
+          <div className="flex items-start gap-4 pb-5 border-b border-line">
+            <div className="w-11 h-11 rounded-panel bg-status-success-bg border border-status-success-border flex items-center justify-center text-status-success shrink-0">
+              <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-status-success">Case recorded</p>
+              <h1 className="mt-0.5">Submission Confirmed</h1>
+              <p className="text-sm text-muted mt-1 leading-relaxed">
+                Your grievance has been logged, assigned a reference code, and queued for the
+                responsible department.
+              </p>
+            </div>
           </div>
 
-          <span className="text-[11px] font-mono text-emerald-400 font-bold uppercase tracking-wider mb-1">
-            Grievance Formally Registered
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mb-2">
-            Submission Confirmed
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-400 max-w-md mb-6 leading-relaxed">
-            Your grievance has been validated, indexed, and routed to the responsible department authority for immediate triage.
-          </p>
-
-          {/* Docket Credentials Box */}
-          <div className="w-full bg-[#171717] border border-[#262626] rounded-xl p-5 mb-6 flex flex-col gap-4 text-left">
-            <div className="flex items-center justify-between border-b border-[#262626] pb-3 flex-wrap gap-2">
+          <dl className="bg-canvas border border-line rounded-panel p-5 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-line pb-3 flex-wrap gap-3">
               <div>
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Case Identifier</span>
-                <p className="text-lg font-bold font-mono text-blue-400">{grievance?.id || 'GRV-2024-089'}</p>
+                <dt className="text-xs text-muted">Case identifier</dt>
+                <dd className="text-lg font-mono font-semibold text-student mt-0.5">
+                  {grievance?.id || 'GRV-2026-0001'}
+                </dd>
               </div>
-              <div className="text-right">
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Assessed Priority</span>
-                <div className="mt-0.5">
-                  <PriorityBadge priority={grievance?.priority || 'HIGH'} />
-                </div>
+              <div className="sm:text-right">
+                <dt className="text-xs text-muted">Initial priority</dt>
+                <dd className="mt-1">
+                  <PriorityBadge priority={grievance?.priority || 'HIGH'} size="md" />
+                </dd>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
               <div>
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Assigned Department</span>
-                <p className="font-semibold text-white mt-0.5">{grievance?.department || 'Estate & Campus Facilities'}</p>
+                <dt className="text-xs text-muted">Assigned department</dt>
+                <dd className="font-medium text-ink mt-0.5">
+                  {grievance?.department || 'Estate & Campus Facilities'}
+                </dd>
               </div>
               <div>
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Target SLA Resolution</span>
-                <p className="font-semibold text-amber-300 font-mono mt-0.5">Under 24 Hours</p>
+                <dt className="text-xs text-muted">Target SLA window</dt>
+                <dd className="font-medium text-ink mt-0.5">{prioritySlaLabel}</dd>
               </div>
             </div>
 
-            <div className="bg-[#10131a] p-3 rounded-lg border border-[#262626] flex items-center justify-between gap-2">
-              <div className="flex flex-col min-w-0">
-                <span className="text-[10px] font-mono text-gray-500 uppercase">Public Tracking Code</span>
-                <span className="font-mono text-xs text-gray-200 truncate">{grievance?.trackingCode || 'TRK-8892-C4'}</span>
+            <div className="bg-surface p-3.5 rounded-control border border-line flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <dt className="text-xs text-muted">Public tracking code</dt>
+                <dd className="font-mono text-sm font-medium text-ink truncate mt-0.5">
+                  {grievance?.trackingCode || 'TRK-2026-0001'}
+                </dd>
               </div>
               <button
+                type="button"
                 onClick={copyTracking}
-                className="px-3 py-1.5 rounded-lg bg-[#262626] hover:bg-[#333] text-gray-300 hover:text-white text-xs font-semibold transition-colors flex items-center gap-1 shrink-0"
+                className="px-3 py-1.5 rounded-control bg-subtle hover:bg-line/70 text-ink text-xs font-medium transition-colors inline-flex items-center gap-1.5 shrink-0"
               >
-                <span className="material-symbols-outlined text-sm">content_copy</span>
-                Copy
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Copy</span>
               </button>
             </div>
-          </div>
+          </dl>
 
-          {/* Action Buttons */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 w-full">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <Link
               to={grievance ? `/student/grievance/${grievance.id}` : '/student/grievances'}
-              className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2"
+              className="flex-1 py-2.5 px-4 rounded-control bg-student hover:bg-student-hover text-surface text-sm font-medium transition-colors inline-flex items-center justify-center gap-2"
             >
-              <span className="material-symbols-outlined text-sm">visibility</span>
-              Track Case Live
+              <Eye className="w-4 h-4" aria-hidden="true" />
+              <span>Track Case Live</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="py-2.5 px-4 rounded-control bg-surface hover:bg-subtle text-ink border border-line text-sm font-medium transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Printer className="w-4 h-4" aria-hidden="true" />
+              <span>Print receipt</span>
+            </button>
 
             <Link
               to="/student/dashboard"
-              className="w-full sm:flex-1 py-3 px-4 rounded-xl bg-[#171717] hover:bg-[#262626] text-gray-300 hover:text-white text-xs font-bold transition-colors border border-[#262626] flex items-center justify-center gap-2"
+              className="py-2.5 px-4 rounded-control bg-surface hover:bg-subtle text-muted hover:text-ink border border-line text-sm font-medium transition-colors inline-flex items-center justify-center gap-2"
             >
-              <span className="material-symbols-outlined text-sm">dashboard</span>
-              Return to Dashboard
+              <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
+              <span>Dashboard</span>
             </Link>
           </div>
         </div>

@@ -1,19 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
+import { Sliders, Plus } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import { AdminService } from '../services/adminService';
 import { Department } from '../types';
 import { Modal } from '../components/common/Modal';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export const AdminDepartments: React.FC = () => {
+  useDocumentTitle('Institutional Departments', 'Configure department nodes and SLA targets.');
   const toast = useToast();
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedDept, setSelectedDept] = useState<Department | null>(null);
   const [targetHours, setTargetHours] = useState<number>(24);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [newDeptName, setNewDeptName] = useState('');
+  const [newDeptDesc, setNewDeptDesc] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  const hoursInputId = useId();
+  const createNameId = useId();
+  const createDescId = useId();
+
   useEffect(() => {
-    setDepartments(AdminService.getDepartments());
+    let cancelled = false;
+    AdminService.getDepartmentsAsync()
+      .then((list) => {
+        if (!cancelled) setDepartments(list);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const openEditModal = (dept: Department) => {
@@ -32,86 +58,168 @@ export const AdminDepartments: React.FC = () => {
 
     if (updated) {
       setDepartments((prev) => prev.map((d) => (d.id === selectedDept.id ? updated : d)));
-      toast.success(`Updated ${updated.name} SLA target to ${updated.targetResolutionHours} hours!`);
+      toast.success(`Updated ${updated.name} SLA target to ${updated.targetResolutionHours} hours.`);
     }
     setIsModalOpen(false);
+  };
+
+  const handleCreateDept = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newDeptName.trim()) return;
+    setCreating(true);
+    try {
+      const created = await AdminService.createDepartmentAsync({
+        name: newDeptName.trim(),
+        description: newDeptDesc.trim() || undefined,
+      });
+      if (created) {
+        setDepartments((prev) => [created, ...prev]);
+        toast.success(`Department "${created.name}" created.`);
+        setIsCreateOpen(false);
+        setNewDeptName('');
+        setNewDeptDesc('');
+      } else {
+        toast.error('Could not create department. Check whether that name already exists.');
+      }
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 w-full">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Institutional Departments</h1>
-          <p className="text-xs text-gray-400 mt-1">Configure department authority assignments, active caseloads, and SLA resolution baselines.</p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1>Institutional Departments</h1>
+            <p className="text-sm text-muted mt-1">
+              Manage resolution units, caseload visibility, and baseline turnaround targets.
+            </p>
+          </div>
+          <Button tone="admin" size="sm" onClick={() => setIsCreateOpen(true)}>
+            <Plus className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+            Add department
+          </Button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {departments.map((dept) => (
-            <div
-              key={dept.id}
-              className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 flex flex-col justify-between gap-4 shadow-xl hover:border-amber-500/40 transition-all"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-mono text-xs text-amber-400 font-bold">{dept.code}</span>
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400">
-                    {dept.slaComplianceRate}% SLA
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-white">{dept.name}</h3>
-                <p className="text-xs text-gray-400 mt-1 font-mono">Head: {dept.headAuthorityName}</p>
-                <p className="text-[11px] text-gray-500 font-mono">{dept.email}</p>
-              </div>
-
-              <div className="bg-[#171717] p-3.5 rounded-xl border border-[#262626] grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-[10px] font-mono text-gray-500 uppercase">Active Caseload</span>
-                  <p className="font-bold text-white mt-0.5">{dept.activeCaseload} Cases</p>
-                </div>
-                <div>
-                  <span className="text-[10px] font-mono text-gray-500 uppercase">SLA Target</span>
-                  <p className="font-bold text-amber-300 font-mono mt-0.5">{dept.targetResolutionHours} Hours</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => openEditModal(dept)}
-                className="w-full py-2.5 bg-[#171717] hover:bg-[#262626] text-white text-xs font-semibold rounded-xl border border-[#262626] transition-colors flex items-center justify-center gap-1.5"
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {departments.map((dept) => (
+              <div
+                key={dept.id}
+                className="bg-surface border border-line rounded-panel p-5 flex flex-col justify-between gap-4"
               >
-                <span className="material-symbols-outlined text-sm">tune</span>
-                Configure SLA Target
-              </button>
-            </div>
-          ))}
-        </div>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-mono text-xs text-admin font-semibold">{dept.code}</span>
+                    <span className="text-xs font-medium px-2 py-0.5 rounded-tag bg-status-success-bg text-status-success border border-status-success-border tabular-nums">
+                      {dept.slaComplianceRate}% SLA
+                    </span>
+                  </div>
+                  <h2 className="text-base font-semibold text-ink">{dept.name}</h2>
+                  <p className="text-xs text-muted mt-1">
+                    Lead: {dept.headName || dept.headAuthorityName || 'Department Head'}
+                  </p>
+                  <p className="text-xs text-muted font-mono">
+                    {dept.headEmail || dept.email || 'dept@institution.edu'}
+                  </p>
+                </div>
 
-        {/* Edit SLA Modal */}
-        <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title={`Configure SLA: ${selectedDept?.name}`}>
-          <form onSubmit={handleSave} className="flex flex-col gap-4 text-xs">
-            <div className="flex flex-col gap-1">
-              <label className="text-gray-400 font-mono uppercase">Target Resolution Duration (Hours)</label>
+                <dl className="bg-canvas p-3.5 rounded-control border border-line grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <dt className="text-muted">Active caseload</dt>
+                    <dd className="font-semibold text-ink mt-0.5 tabular-nums">
+                      {dept.activeCaseload} cases
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted">SLA target</dt>
+                    <dd className="font-semibold text-admin font-mono mt-0.5 tabular-nums">
+                      {dept.targetResolutionHours}h
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button variant="secondary" size="sm" onClick={() => openEditModal(dept)}>
+                  <Sliders className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
+                  Configure SLA target
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <Modal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title={`Configure SLA: ${selectedDept?.name || ''}`}
+          maxWidth="sm"
+        >
+          <form onSubmit={handleSave} className="flex flex-col gap-4">
+            <FormField
+              id={hoursInputId}
+              label="Target resolution duration (hours)"
+              hint="Standard institutional SLA is 24 hours."
+            >
               <input
+                id={hoursInputId}
                 type="number"
                 min={1}
                 max={168}
                 value={targetHours}
                 onChange={(e) => setTargetHours(Number(e.target.value))}
-                className="bg-[#171717] border border-[#2D3139] text-white p-3 rounded-xl focus:outline-none focus:border-amber-500 font-mono"
+                className={`${inputBaseClass} font-mono tabular-nums`}
               />
-              <span className="text-[10px] text-gray-500">Default university SLA is 24 hours. Emergency threshold triggers at 80% mark.</span>
-            </div>
+            </FormField>
 
-            <div className="flex justify-end gap-3 pt-3 border-t border-[#262626]">
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-white px-4 py-2"
-              >
+            <div className="flex justify-end gap-2 pt-3 border-t border-line">
+              <Button variant="secondary" size="sm" onClick={() => setIsModalOpen(false)}>
                 Cancel
-              </button>
-              <button type="submit" className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl">
-                Save Changes
-              </button>
+              </Button>
+              <Button type="submit" tone="admin" size="sm">
+                Save changes
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
+        <Modal
+          isOpen={isCreateOpen}
+          onClose={() => setIsCreateOpen(false)}
+          title="Create department"
+          maxWidth="sm"
+        >
+          <form onSubmit={handleCreateDept} className="flex flex-col gap-4">
+            <FormField id={createNameId} label="Department name" required>
+              <input
+                id={createNameId}
+                type="text"
+                required
+                value={newDeptName}
+                onChange={(e) => setNewDeptName(e.target.value)}
+                placeholder="e.g. Student Wellness & Counseling"
+                className={inputBaseClass}
+              />
+            </FormField>
+            <FormField id={createDescId} label="Description">
+              <textarea
+                id={createDescId}
+                rows={3}
+                value={newDeptDesc}
+                onChange={(e) => setNewDeptDesc(e.target.value)}
+                placeholder="Scope of cases routed to this department..."
+                className={`${inputBaseClass} resize-y`}
+              />
+            </FormField>
+            <div className="flex justify-end gap-2 pt-3 border-t border-line">
+              <Button variant="secondary" size="sm" onClick={() => setIsCreateOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" tone="admin" size="sm" loading={creating}>
+                Create department
+              </Button>
             </div>
           </form>
         </Modal>

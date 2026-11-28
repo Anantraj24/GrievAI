@@ -1,10 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
 import AuthorityLayout from '../components/AuthorityLayout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
 import { Grievance } from '../types';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const ROOT_CAUSE_CATEGORIES = [
   'Equipment Failure / Aging Infrastructure',
@@ -18,11 +23,17 @@ const ROOT_CAUSE_CATEGORIES = [
 
 const ResolutionWorkspace: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  useDocumentTitle(`Resolve Case #${id || ''}`, 'Certify case resolution and notify the student.');
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
 
+  const rootCauseId = useId();
+  const summaryId = useId();
+  const responseId = useId();
+
   const [grievance, setGrievance] = useState<Grievance | null>(null);
+  const [loading, setLoading] = useState(Boolean(id));
   const [resolutionSummary, setResolutionSummary] = useState('');
   const [rootCause, setRootCause] = useState(ROOT_CAUSE_CATEGORIES[0]);
   const [officialResponse, setOfficialResponse] = useState('');
@@ -30,19 +41,30 @@ const ResolutionWorkspace: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    const item = GrievanceService.getById(id);
-    if (item) {
-      setGrievance(item);
-      setResolutionSummary(`Remedial maintenance and corrective protocol completed for ${item.location}.`);
-      setOfficialResponse(item.officialDraftResponse || '');
+    let cancelled = false;
+    if (!id) {
+      return;
     }
-    GrievanceService.getByIdAsync(id).then((asyncItem) => {
-      if (asyncItem) {
-        setGrievance(asyncItem);
-        setOfficialResponse(asyncItem.officialDraftResponse || '');
-      }
-    }).catch(() => {});
+
+    GrievanceService.getByIdAsync(id)
+      .then((item) => {
+        if (cancelled) return;
+        const resolved = item || GrievanceService.getById(id) || null;
+        setGrievance(resolved);
+        if (resolved) {
+          setResolutionSummary(
+            `Remedial maintenance and corrective protocol completed for ${resolved.location}.`
+          );
+          setOfficialResponse(resolved.officialDraftResponse || '');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,62 +73,70 @@ const ResolutionWorkspace: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      try {
-        await GrievanceService.resolveAsync(
-          grievance.id,
-          user.name,
-          resolutionSummary.trim(),
-          rootCause,
-          notifyStudent ? officialResponse : undefined
-        );
-      } catch {
+      const ok = await GrievanceService.resolveAsync(
+        grievance.id,
+        user.name,
+        resolutionSummary.trim(),
+        rootCause,
+        notifyStudent ? officialResponse.trim() || undefined : undefined,
+        grievance.status
+      );
+      if (!ok) {
         GrievanceService.resolve(
           grievance.id,
           user.name,
           resolutionSummary.trim(),
           rootCause,
-          notifyStudent ? officialResponse : undefined
+          notifyStudent ? officialResponse.trim() || undefined : undefined
         );
       }
-      toast.success(`Case #${grievance.id} marked as RESOLVED! Student has been notified.`);
+      toast.success(`Case #${grievance.id} marked as RESOLVED.`);
       navigate(`/authority/workspace/${grievance.id}`);
     } catch {
-      toast.error('Failed to mark grievance as resolved.');
+      toast.error('Failed to mark grievance as resolved. Please try again.');
       setIsSubmitting(false);
     }
   };
 
+  if (loading) {
+    return (
+      <AuthorityLayout>
+        <div className="max-w-2xl mx-auto w-full my-4">
+          <LoadingSkeleton rows={4} />
+        </div>
+      </AuthorityLayout>
+    );
+  }
+
   return (
     <AuthorityLayout>
-      <div className="max-w-2xl mx-auto w-full my-4 flex flex-col gap-6">
+      <div className="max-w-2xl mx-auto w-full my-2 flex flex-col gap-6">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-emerald-400 font-bold uppercase mb-1">
-            <span className="material-symbols-outlined text-sm">task_alt</span>
-            Final Resolution Authorization
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Resolve Case #{id}</h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Formally certify that remedial actions have been executed in compliance with institutional standards.
+          <p className="text-xs font-medium text-status-success mb-1">Resolution certification</p>
+          <h1>Resolve Case #{id}</h1>
+          <p className="text-sm text-muted mt-1">
+            Record the corrective action taken and send an official resolution notice to the student.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 sm:p-8 flex flex-col gap-5 shadow-2xl">
-          {/* Case Snippet */}
-          <div className="bg-[#171717] border border-[#262626] rounded-xl p-4 flex flex-col gap-1 text-xs">
-            <span className="text-[10px] font-mono text-gray-500 uppercase">Docket Headline</span>
-            <p className="font-semibold text-white">{grievance?.title}</p>
-            <span className="text-[11px] text-gray-400">{grievance?.studentName} • {grievance?.location}</span>
+        <form
+          onSubmit={handleSubmit}
+          className="bg-surface border border-line rounded-panel p-6 flex flex-col gap-5"
+        >
+          <div className="bg-canvas border border-line rounded-control p-4 flex flex-col gap-1 text-sm">
+            <span className="text-xs text-muted">Case headline</span>
+            <p className="font-semibold text-ink">{grievance?.title || 'Grievance docket'}</p>
+            <span className="text-xs text-muted">
+              {grievance?.studentName} — {grievance?.location}
+            </span>
           </div>
 
-          {/* Root Cause Category */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Institutional Root Cause Classification *
-            </label>
+          <FormField id={rootCauseId} label="Root cause classification" required>
             <select
+              id={rootCauseId}
               value={rootCause}
               onChange={(e) => setRootCause(e.target.value)}
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-emerald-500"
+              className={selectBaseClass}
             >
               {ROOT_CAUSE_CATEGORIES.map((c) => (
                 <option key={c} value={c}>
@@ -114,65 +144,63 @@ const ResolutionWorkspace: React.FC = () => {
                 </option>
               ))}
             </select>
-          </div>
+          </FormField>
 
-          {/* Resolution Summary */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Remedial Actions Executed *
-            </label>
+          <FormField id={summaryId} label="Remedial actions executed" required>
             <textarea
+              id={summaryId}
               required
               rows={3}
               value={resolutionSummary}
               onChange={(e) => setResolutionSummary(e.target.value)}
               placeholder="Describe physical or administrative actions taken to solve the root problem..."
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3.5 focus:outline-none focus:border-emerald-500 resize-none leading-relaxed"
+              className={`${inputBaseClass} resize-y leading-relaxed`}
             />
-          </div>
+          </FormField>
 
-          {/* Official Closure Message to Student */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-                Official Resolution Message to Student
-              </label>
-              <label className="flex items-center gap-1.5 text-xs text-emerald-400 cursor-pointer">
+          <FormField
+            id={responseId}
+            label="Official resolution message to student"
+            rightSlot={
+              <label className="flex items-center gap-1.5 text-xs font-medium text-status-success cursor-pointer">
                 <input
                   type="checkbox"
                   checked={notifyStudent}
                   onChange={(e) => setNotifyStudent(e.target.checked)}
-                  className="rounded bg-[#171717] text-emerald-600 focus:ring-0"
+                  className="rounded border-line-strong text-status-success focus:ring-status-success"
                 />
-                Dispatch Email Notice
+                <span>Dispatch Email Notice</span>
               </label>
-            </div>
+            }
+          >
             <textarea
+              id={responseId}
               rows={4}
               value={officialResponse}
               onChange={(e) => setOfficialResponse(e.target.value)}
               placeholder="Official letter explaining the completed solution to the student..."
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3.5 focus:outline-none focus:border-emerald-500 resize-none font-mono leading-relaxed"
+              className={`${inputBaseClass} font-mono text-xs resize-y leading-relaxed`}
             />
-          </div>
+          </FormField>
 
-          {/* Actions */}
-          <div className="flex items-center justify-between pt-3 border-t border-[#262626]">
+          <div className="flex items-center justify-between pt-3 border-t border-line gap-3">
             <Link
               to={`/authority/workspace/${id}`}
-              className="text-xs text-gray-400 hover:text-white transition-colors"
+              className="text-sm text-muted hover:text-ink transition-colors"
             >
               Cancel
             </Link>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting || !resolutionSummary.trim()}
-              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 flex items-center gap-2"
+              tone="authority"
+              loading={isSubmitting}
+              loadingLabel="Certifying..."
+              disabled={!resolutionSummary.trim() || !grievance}
             >
-              <span className="material-symbols-outlined text-sm">verified</span>
-              {isSubmitting ? 'Certifying Resolution...' : 'Authorize Case Resolution'}
-            </button>
+              <CheckCircle2 className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Authorize Case Resolution
+            </Button>
           </div>
         </form>
       </div>

@@ -1,5 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Wrench,
+  CheckCircle2,
+  AlertTriangle,
+  HelpCircle,
+  Copy,
+  FileEdit,
+  FileText,
+  MessageSquare,
+  Clock,
+  Paperclip,
+} from 'lucide-react';
 import AuthorityLayout from '../components/AuthorityLayout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
@@ -11,7 +24,9 @@ import { CommentThread } from '../components/grievances/CommentThread';
 import { EvidenceGallery } from '../components/common/EvidenceGallery';
 import { AIDraftEditor } from '../components/grievances/AIDraftEditor';
 import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Button } from '../components/ui/Button';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const Workspace: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -20,37 +35,49 @@ const Workspace: React.FC = () => {
   const toast = useToast();
 
   const [grievance, setGrievance] = useState<Grievance | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'overview' | 'ai_draft' | 'timeline' | 'messages' | 'evidence'>('overview');
+  const [loading, setLoading] = useState(Boolean(id));
+  const [statusUpdating, setStatusUpdating] = useState(false);
+  const [activeTab, setActiveTab] = useState<
+    'overview' | 'ai_draft' | 'timeline' | 'messages' | 'evidence'
+  >('overview');
 
-  const fetchGrievance = async () => {
+  useDocumentTitle(
+    grievance ? `Case ${grievance.trackingCode || grievance.id}` : 'Authority Case Workspace',
+    'Review student complaint, triage metadata, and dispatch resolution.'
+  );
+
+  const fetchGrievance = useCallback(async () => {
     if (!id) return;
-    const item = GrievanceService.getById(id);
+    const item = (await GrievanceService.getByIdAsync(id)) || GrievanceService.getById(id);
     if (item) {
       setGrievance(item);
-      setLoading(false);
+    } else {
+      toast.error(`Case ${id} was not found.`);
+      navigate('/authority/queue');
     }
-    try {
-      const asyncItem = await GrievanceService.getByIdAsync(id);
-      if (asyncItem) {
-        setGrievance(asyncItem);
-      } else if (!item) {
-        toast.error(`Case #${id} not found.`);
-        navigate('/authority/queue');
-      }
-    } catch {
-      if (!item) {
-        toast.error(`Case #${id} not found.`);
-        navigate('/authority/queue');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [id, navigate, toast]);
 
   useEffect(() => {
-    fetchGrievance();
-  }, [id]);
+    let cancelled = false;
+    if (!id) return;
+    GrievanceService.getByIdAsync(id)
+      .then((liveItem) => {
+        if (cancelled) return;
+        const item = liveItem || GrievanceService.getById(id);
+        if (item) {
+          setGrievance(item);
+        } else {
+          toast.error(`Case ${id} was not found.`);
+          navigate('/authority/queue');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, navigate, toast]);
 
   if (loading || !grievance) {
     return (
@@ -62,196 +89,233 @@ const Workspace: React.FC = () => {
 
   const handleStatusChange = async (newStatus: GrievanceStatus) => {
     if (!grievance || !user) return;
+    setStatusUpdating(true);
     try {
-      await GrievanceService.updateStatusAsync(
+      const ok = await GrievanceService.updateStatusAsync(
         grievance.id,
         newStatus,
-        `Status updated to ${newStatus} by authority`,
-        user.name,
-        'authority'
+        `Status updated to ${newStatus} by ${user.name}`,
+        undefined,
+        undefined,
+        grievance.status
       );
-    } catch {
-      GrievanceService.updateStatus(grievance.id, newStatus, user.name, 'authority');
+      if (!ok) {
+        GrievanceService.updateStatus(grievance.id, newStatus, user.name, 'authority');
+      }
+      toast.success(`Case status updated to ${newStatus.replace(/_/g, ' ').toUpperCase()}.`);
+      await fetchGrievance();
+    } finally {
+      setStatusUpdating(false);
     }
-    toast.success(`Case #${grievance.id} status updated to ${newStatus.toUpperCase()}`);
-    fetchGrievance();
   };
 
   const handleApproveDraft = async (finalDraft: string) => {
     if (!grievance || !user) return;
+    setStatusUpdating(true);
     try {
-      await GrievanceService.resolveAsync(
+      const ok = await GrievanceService.resolveAsync(
         grievance.id,
         user.name,
-        'Approved official AI response dispatched to student.',
+        'Approved official response dispatched to student.',
         grievance.category,
-        finalDraft
+        finalDraft,
+        grievance.status
       );
-    } catch {
-      GrievanceService.resolve(
-        grievance.id,
-        user.name,
-        'Approved official AI response dispatched to student.',
-        grievance.category,
-        finalDraft
-      );
+      if (!ok) {
+        GrievanceService.resolve(
+          grievance.id,
+          user.name,
+          'Approved official response dispatched to student.',
+          grievance.category,
+          finalDraft
+        );
+      }
+      toast.success(`Response sent and case marked RESOLVED.`);
+      navigate('/authority/queue');
+    } finally {
+      setStatusUpdating(false);
     }
-    toast.success(`Official response dispatched and Case #${grievance.id} marked as Resolved!`);
-    fetchGrievance();
-    navigate('/authority/queue');
   };
+
+  const spineClass =
+    grievance.slaBreached || grievance.priority === 'CRITICAL'
+      ? 'border-l-4 border-l-status-danger'
+      : grievance.priority === 'HIGH'
+        ? 'border-l-4 border-l-status-warning'
+        : 'border-l-4 border-l-authority';
 
   return (
     <AuthorityLayout>
       <div className="flex flex-col gap-6 max-w-6xl mx-auto w-full">
-        {/* Navigation Breadcrumb */}
-        <div className="flex items-center justify-between flex-wrap gap-2 text-xs font-mono text-gray-400">
-          <Link to="/authority/queue" className="hover:text-white transition-colors flex items-center gap-1">
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
-            Back to Queue
+        {/* Breadcrumb */}
+        <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-muted">
+          <Link
+            to="/authority/queue"
+            className="hover:text-ink transition-colors inline-flex items-center gap-1 font-medium"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Back to queue</span>
           </Link>
           <div className="flex items-center gap-2">
             <span>Authority Review Mode</span>
-            <span>•</span>
-            <span className="text-purple-400 font-bold font-mono">{grievance.id}</span>
+            <span aria-hidden="true">/</span>
+            <span className="font-mono font-medium text-authority">
+              {grievance.trackingCode || grievance.id}
+            </span>
           </div>
         </div>
 
-        {/* Case Dossier Header */}
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 flex flex-col gap-5 shadow-2xl">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#262626] pb-4">
-            <div>
-              <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                <span className="text-xs font-mono font-bold text-purple-400">{grievance.id}</span>
-                <span className="text-gray-500">•</span>
-                <span className="text-xs text-gray-300 font-medium">{grievance.studentName}</span>
-                <span className="text-[11px] font-mono text-gray-500">({grievance.studentEmail})</span>
+        {/* Case Header & Toolbar */}
+        <section
+          className={`bg-surface border border-line ${spineClass} rounded-panel p-5 sm:p-6 flex flex-col gap-5`}
+        >
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-line pb-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap text-xs text-muted mb-1">
+                <span className="font-mono font-medium text-authority">{grievance.id}</span>
+                <span>{grievance.studentName}</span>
+                <span className="text-muted">({grievance.studentEmail})</span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">{grievance.title}</h1>
+              <h1 className="text-xl sm:text-2xl font-semibold text-ink">{grievance.title}</h1>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap self-start lg:self-auto">
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
               <PriorityBadge priority={grievance.priority} size="md" />
               <StatusBadge status={grievance.status} size="md" />
             </div>
           </div>
 
-          {/* Quick Action Toolbar */}
-          <div className="flex items-center justify-between flex-wrap gap-3 pt-1">
+          <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-2 flex-wrap">
-              {grievance.status !== 'in_progress' && (
-                <button
+              {grievance.status !== 'in_progress' && grievance.status !== 'resolved' && (
+                <Button
+                  size="sm"
+                  tone="student"
+                  loading={statusUpdating}
                   onClick={() => handleStatusChange('in_progress')}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition-all shadow-md shadow-blue-600/20 flex items-center gap-1.5"
                 >
-                  <span className="material-symbols-outlined text-sm">construction</span>
+                  <Wrench className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
                   Mark In Progress
-                </button>
+                </Button>
               )}
 
               <Link
                 to={`/authority/workspace/${grievance.id}/resolve`}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-all shadow-md shadow-emerald-600/20 flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1.5 rounded-control bg-status-success hover:bg-[#14532D] text-surface text-xs font-medium transition-colors inline-flex items-center gap-1.5"
               >
-                <span className="material-symbols-outlined text-sm">task_alt</span>
-                Resolve Case
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Resolve Case</span>
               </Link>
 
               <Link
                 to={`/authority/workspace/${grievance.id}/escalate`}
-                className="px-3.5 py-2 rounded-xl bg-red-600/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/30 text-xs font-semibold transition-all flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1.5 rounded-control bg-status-danger-bg hover:bg-[#FEE2E2] text-status-danger border border-status-danger-border text-xs font-medium transition-colors inline-flex items-center gap-1.5"
               >
-                <span className="material-symbols-outlined text-sm">warning</span>
-                Escalate Tier
+                <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Escalate Tier</span>
               </Link>
 
               <Link
                 to={`/authority/request-info?id=${grievance.id}`}
-                className="px-3.5 py-2 rounded-xl bg-[#171717] hover:bg-[#262626] text-gray-300 hover:text-white border border-[#262626] text-xs font-semibold transition-colors flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1.5 rounded-control bg-canvas hover:bg-subtle text-ink border border-line text-xs font-medium transition-colors inline-flex items-center gap-1.5"
               >
-                <span className="material-symbols-outlined text-sm">contact_support</span>
-                Request Clarification
+                <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Request Clarification</span>
               </Link>
 
               <Link
                 to={`/authority/workspace/${grievance.id}/duplicate`}
-                className="px-3.5 py-2 rounded-xl bg-[#171717] hover:bg-[#262626] text-gray-300 hover:text-white border border-[#262626] text-xs font-semibold transition-colors flex items-center gap-1.5"
+                className="min-h-[36px] px-3 py-1.5 rounded-control bg-canvas hover:bg-subtle text-ink border border-line text-xs font-medium transition-colors inline-flex items-center gap-1.5"
               >
-                <span className="material-symbols-outlined text-sm">content_copy</span>
-                Duplicate Check
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Duplicate Check</span>
               </Link>
             </div>
 
-            <button
-              onClick={() => setActiveTab('ai_draft')}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 hover:opacity-90 text-white text-xs font-bold transition-all shadow-lg shadow-purple-600/30 flex items-center gap-1.5"
-            >
-              <span className="material-symbols-outlined text-sm" style={{ fontVariationSettings: "'FILL' 1" }}>
-                auto_awesome
-              </span>
-              Generate Official AI Reply
-            </button>
+            <Button tone="authority" size="sm" onClick={() => setActiveTab('ai_draft')}>
+              <FileEdit className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
+              Draft Official Reply
+            </Button>
           </div>
-        </div>
+        </section>
 
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-2 border-b border-[#262626] pb-1 overflow-x-auto">
+        {/* Underline Tabs */}
+        <div
+          role="tablist"
+          aria-label="Workspace sections"
+          className="flex items-center gap-1 border-b border-line overflow-x-auto"
+        >
           {[
-            { key: 'overview', label: 'Complaint Overview & AI', icon: 'article' },
-            { key: 'ai_draft', label: 'AI Response Draft Assistant', icon: 'rate_review' },
-            { key: 'messages', label: `Messages & Notes (${grievance.comments.length})`, icon: 'forum' },
-            { key: 'timeline', label: 'Action Stepper & Audit', icon: 'timeline' },
-            { key: 'evidence', label: `Evidence (${grievance.attachments.length})`, icon: 'attachment' },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-2 ${
-                activeTab === tab.key
-                  ? 'bg-purple-600/20 text-purple-300 border border-purple-500/30 shadow'
-                  : 'text-gray-400 hover:text-white'
-              }`}
-            >
-              <span className="material-symbols-outlined text-base">{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
+            { key: 'overview', label: 'Complaint Overview', icon: FileText },
+            { key: 'ai_draft', label: 'Response Draft', icon: FileEdit },
+            {
+              key: 'messages',
+              label: `Messages & Notes (${grievance.comments.length})`,
+              icon: MessageSquare,
+            },
+            { key: 'timeline', label: 'Audit Trail', icon: Clock },
+            {
+              key: 'evidence',
+              label: `Evidence (${grievance.attachments.length})`,
+              icon: Paperclip,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.key as typeof activeTab)}
+                className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors inline-flex items-center gap-2 -mb-px ${
+                  active
+                    ? 'border-authority text-authority'
+                    : 'border-transparent text-muted hover:text-ink'
+                }`}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Tab Contents */}
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-6 shadow-xl">
+        <div className="bg-surface border border-line rounded-panel p-5 sm:p-6">
           {activeTab === 'overview' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Complaint Text (Left 6 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-6 flex flex-col gap-4">
-                <div className="bg-[#171717] border border-[#262626] rounded-xl p-5 flex flex-col gap-3">
-                  <span className="text-[10px] font-mono uppercase text-gray-500 tracking-wider">
-                    Student Statement of Grievance
-                  </span>
-                  <p className="text-sm text-gray-100 leading-relaxed whitespace-pre-wrap">{grievance.description}</p>
+                <div className="bg-canvas border border-line rounded-control p-4 flex flex-col gap-2">
+                  <span className="text-xs font-medium text-muted">Student statement</span>
+                  <p className="text-sm text-ink leading-relaxed whitespace-pre-wrap max-w-[68ch]">
+                    {grievance.description}
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="bg-[#171717] p-3 rounded-xl border border-[#262626]">
-                    <span className="text-[10px] font-mono text-gray-500 uppercase">Campus Location</span>
-                    <p className="font-semibold text-white mt-1">{grievance.location}</p>
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="bg-canvas p-3.5 rounded-control border border-line">
+                    <dt className="text-xs text-muted">Campus location</dt>
+                    <dd className="font-medium text-ink mt-1">{grievance.location}</dd>
                   </div>
-                  <div className="bg-[#171717] p-3 rounded-xl border border-[#262626]">
-                    <span className="text-[10px] font-mono text-gray-500 uppercase">Target SLA</span>
-                    <p className="font-semibold text-amber-300 font-mono mt-1">{grievance.slaDeadline.slice(0, 10)}</p>
+                  <div className="bg-canvas p-3.5 rounded-control border border-line">
+                    <dt className="text-xs text-muted">Target SLA</dt>
+                    <dd className="font-mono font-medium text-status-warning mt-1 tabular-nums">
+                      {grievance.slaDeadline.slice(0, 10)}
+                    </dd>
                   </div>
-                </div>
+                </dl>
 
                 {grievance.attachments.length > 0 && (
                   <div className="flex flex-col gap-2">
-                    <span className="text-xs font-bold text-gray-300 uppercase font-mono">Evidence Attached</span>
+                    <h3 className="text-sm font-semibold text-ink">Attached evidence</h3>
                     <EvidenceGallery attachments={grievance.attachments} />
                   </div>
                 )}
               </div>
 
-              {/* AI Triage Card (Right 6 cols) */}
-              <div className="lg:col-span-6 flex flex-col gap-4">
+              <div className="lg:col-span-6">
                 <AIInsightCard analysis={grievance.aiAnalysis} />
               </div>
             </div>
@@ -263,9 +327,9 @@ const Workspace: React.FC = () => {
 
           {activeTab === 'messages' && (
             <div className="flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                Authority Communication & Internal Logs
-              </h3>
+              <h2 className="text-base font-semibold text-ink">
+                Case communication and internal notes
+              </h2>
               <CommentThread
                 grievanceId={grievance.id}
                 comments={grievance.comments}
@@ -277,16 +341,14 @@ const Workspace: React.FC = () => {
 
           {activeTab === 'timeline' && (
             <div className="flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                Full Immutable Case Audit Trail
-              </h3>
+              <h2 className="text-base font-semibold text-ink">Audit trail</h2>
               <Timeline events={grievance.timeline} />
             </div>
           )}
 
           {activeTab === 'evidence' && (
             <div className="flex flex-col gap-4">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Uploaded Proof & Documents</h3>
+              <h2 className="text-base font-semibold text-ink">Uploaded proof and documents</h2>
               <EvidenceGallery attachments={grievance.attachments} />
             </div>
           )}

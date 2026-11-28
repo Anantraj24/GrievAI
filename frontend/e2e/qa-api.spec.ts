@@ -1,4 +1,4 @@
-import { test, expect, request } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { API_BASE, apiLogin, createGrievance, authHeaders, uniqueEmail, DEMO_STUDENT, DEMO_ADMIN, DEMO_AUTHORITY } from './helpers';
 
 test.describe('API contract, RBAC and security', () => {
@@ -182,6 +182,12 @@ test.describe('API contract, RBAC and security', () => {
     });
     expect(created.status()).toBe(201);
     const gid = (await created.json()).id;
+
+    const assigned = await request.post(`${API_BASE}/grievances/${gid}/status`, {
+      headers: authHeaders(authorityToken),
+      data: { status: 'ASSIGNED', reason: 'QA lifecycle: assigned' },
+    });
+    expect(assigned.ok()).toBeTruthy();
 
     const started = await request.post(`${API_BASE}/grievances/${gid}/status`, {
       headers: authHeaders(authorityToken),

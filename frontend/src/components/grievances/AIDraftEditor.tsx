@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { RefreshCw, Send, Info, CheckCircle2 } from 'lucide-react';
 import { Grievance } from '../../types';
 import { AIEngine } from '../../services/aiEngine';
+import { GrievanceService } from '../../services/grievanceService';
 import { useToast } from '../../context/ToastContext';
+import { Button } from '../ui/Button';
+import { inputBaseClass } from '../ui/FormControls';
 
 interface AIDraftEditorProps {
   grievance: Grievance;
@@ -9,6 +13,7 @@ interface AIDraftEditorProps {
 }
 
 export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({ grievance, onApproveAndSend }) => {
+  const textareaId = useId();
   const [tone, setTone] = useState<'Formal' | 'Empathetic' | 'Direct'>('Formal');
   const [draft, setDraft] = useState(
     grievance.officialDraftResponse || AIEngine.generateOfficialDraft(grievance, 'Formal')
@@ -16,49 +21,44 @@ export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({ grievance, onAppro
   const [isGenerating, setIsGenerating] = useState(false);
   const toast = useToast();
 
-  const handleRegenerate = (newTone: 'Formal' | 'Empathetic' | 'Direct') => {
+  const handleRegenerate = async (newTone: 'Formal' | 'Empathetic' | 'Direct') => {
     setTone(newTone);
     setIsGenerating(true);
-    setTimeout(() => {
-      const generated = AIEngine.generateOfficialDraft(grievance, newTone);
+    try {
+      const generated = await GrievanceService.draftResponseAsync(grievance, newTone);
       setDraft(generated);
+      toast.info(`Updated draft with ${newTone.toLowerCase()} tone.`);
+    } finally {
       setIsGenerating(false);
-      toast.info(`Generated AI response with ${newTone} tone`);
-    }, 300);
+    }
   };
 
   return (
-    <div className="bg-[#171717] border border-[#2D3139] rounded-xl p-5 flex flex-col gap-4 relative overflow-hidden shadow-2xl">
-      {/* Top Header */}
-      <div className="flex items-center justify-between flex-wrap gap-2 pb-3 border-b border-[#262626]">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
-            <span className="material-symbols-outlined text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>
-              rate_review
-            </span>
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-white flex items-center gap-1.5 uppercase tracking-wide">
-              AI Response Draft Assistant
-              <span className="text-[10px] px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono font-medium">
-                Official Letterhead
-              </span>
-            </h4>
-            <p className="text-xs text-gray-400">Synthesized against institutional resolution policy</p>
-          </div>
+    <div className="bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
+      <div className="flex items-start justify-between flex-wrap gap-3 pb-3 border-b border-line">
+        <div>
+          <h3 className="text-base font-semibold text-ink">Official response draft</h3>
+          <p className="text-xs text-muted mt-0.5">
+            Review and edit before sending to {grievance.studentName}
+          </p>
         </div>
 
-        {/* Tone Switcher */}
-        <div className="flex items-center gap-1 bg-[#10131a] p-1 rounded-lg border border-[#262626]">
+        <div
+          role="group"
+          aria-label="Response tone"
+          className="inline-flex items-center gap-1 bg-subtle p-1 rounded-control border border-line"
+        >
           {(['Formal', 'Empathetic', 'Direct'] as const).map((t) => (
             <button
               key={t}
+              type="button"
+              aria-pressed={tone === t}
+              disabled={isGenerating}
               onClick={() => handleRegenerate(t)}
-              className={`px-3 py-1 rounded-md text-xs font-medium transition-all ${
-                tone === t
-                  ? 'bg-blue-600 text-white font-semibold shadow'
-                  : 'text-gray-400 hover:text-white hover:bg-[#262626]'
-              }`}
+              className={`px-3 py-1 rounded-tag text-xs font-medium transition-colors ${tone === t
+                ? 'bg-surface text-ink border border-line shadow-sm'
+                : 'text-muted hover:text-ink'
+                }`}
             >
               {t}
             </button>
@@ -66,69 +66,55 @@ export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({ grievance, onAppro
         </div>
       </div>
 
-      {/* Human in the loop alert */}
-      <div className="bg-blue-950/20 border border-blue-500/20 rounded-lg p-3 flex items-start gap-2.5">
-        <span className="material-symbols-outlined text-blue-400 text-base mt-0.5" style={{ fontVariationSettings: "'FILL' 1" }}>
-          info
+      <div className="bg-status-info-bg border border-status-info-border rounded-control p-3 flex items-start gap-2.5 text-xs text-status-info">
+        <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+        <span>
+          Verify departmental actions and timelines in this draft before dispatching to{' '}
+          <span className="font-medium">{grievance.studentEmail}</span>.
         </span>
-        <div className="text-xs">
-          <span className="font-bold text-blue-200 uppercase tracking-wider block mb-0.5">
-            Human-in-the-Loop Validation Required
-          </span>
-          <span className="text-blue-300/80">
-            Please review the generated response for policy accuracy before dispatching to student {grievance.studentName}.
-          </span>
-        </div>
       </div>
 
-      {/* Editable Text Area */}
-      <div className="relative">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={textareaId} className="text-sm font-medium text-ink">
+          Response letter
+        </label>
         <textarea
+          id={textareaId}
           rows={9}
           value={draft}
           disabled={isGenerating}
           onChange={(e) => setDraft(e.target.value)}
-          className={`w-full bg-[#10131a] border border-[#2D3139] rounded-lg p-4 font-mono text-xs text-gray-100 leading-relaxed focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all resize-none ${
-            isGenerating ? 'opacity-40 animate-pulse' : ''
-          }`}
+          className={`${inputBaseClass} font-mono text-xs leading-relaxed resize-y`}
         />
-        {isGenerating && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40 backdrop-blur-xs rounded-lg">
-            <span className="text-xs font-mono text-blue-300 flex items-center gap-2">
-              <span className="material-symbols-outlined animate-spin text-sm">sync</span>
-              Synthesizing Draft...
-            </span>
-          </div>
-        )}
       </div>
 
-      {/* Actions */}
-      <div className="flex items-center justify-between pt-2 border-t border-[#262626] flex-wrap gap-2">
-        <div className="flex items-center gap-2 text-xs text-gray-400">
-          <span className="material-symbols-outlined text-emerald-400 text-sm">verified</span>
+      <div className="flex items-center justify-between pt-3 border-t border-line flex-wrap gap-3">
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <CheckCircle2 className="w-4 h-4 text-status-success shrink-0" aria-hidden="true" />
           <span>Recipient: {grievance.studentEmail}</span>
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={isGenerating}
+            loadingLabel="Generating..."
             onClick={() => handleRegenerate(tone)}
-            disabled={isGenerating}
-            className="px-3 py-2 rounded-lg bg-[#262626] hover:bg-[#333] text-gray-300 hover:text-white text-xs font-medium transition-colors flex items-center gap-1.5"
           >
-            <span className="material-symbols-outlined text-sm">refresh</span>
+            <RefreshCw className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
             Regenerate
-          </button>
+          </Button>
 
-          <button
-            type="button"
-            onClick={() => onApproveAndSend(draft)}
+          <Button
+            tone="authority"
+            size="sm"
             disabled={isGenerating || !draft.trim()}
-            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-lg shadow-blue-600/25 flex items-center gap-1.5"
+            onClick={() => onApproveAndSend(draft)}
           >
-            <span className="material-symbols-outlined text-sm">send</span>
-            Approve & Dispatch Response
-          </button>
+            <Send className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
+            Approve and send reply
+          </Button>
         </div>
       </div>
     </div>

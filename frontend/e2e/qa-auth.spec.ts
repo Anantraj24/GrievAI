@@ -10,7 +10,7 @@ test.describe('Auth flows', () => {
   test('rejects invalid credentials with an error toast', async ({ page }) => {
     await page.goto('/login');
     await page.getByPlaceholder('e.g. student@example.com').fill(DEMO_STUDENT.email);
-    await page.getByPlaceholder('••••••••').fill('wrong-password');
+    await page.getByPlaceholder('Enter your password').fill('wrong-password');
     await page.getByRole('button', { name: /Sign In/i }).click();
     await expect(page.getByText(/Invalid|incorrect|error/i).first()).toBeVisible({ timeout: 10000 });
     await expect(page).toHaveURL(/\/login/);

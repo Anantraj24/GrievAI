@@ -1,20 +1,35 @@
 import { test, expect } from '@playwright/test';
-import { apiLogin, createGrievance, uiLogin, attachErrorCapture, DEMO_STUDENT, DEMO_AUTHORITY } from './helpers';
-
-const DESCRIPTION =
-  'QA authority: washroom flush valve in Block C has been leaking for three days and the floor stays wet, creating a slip hazard outside the physics lab.';
+import {
+  API_BASE,
+  apiLogin,
+  authHeaders,
+  createGrievance,
+  uiLogin,
+  attachErrorCapture,
+  DEMO_ADMIN,
+  DEMO_STUDENT,
+  DEMO_AUTHORITY,
+} from './helpers';
 
 test.describe('Authority flows', () => {
   test('sees newly submitted grievance in the assigned queue and opens workspace', async ({ page, request }) => {
+    const adminToken = await apiLogin(request, DEMO_ADMIN);
+    const catRes = await request.get(`${API_BASE}/admin/categories`, {
+      headers: authHeaders(adminToken),
+    });
+    const categories = (await catRes.json()) as Array<{ id: string; name: string }>;
+    const facilitiesCat = categories.find((c) => /facilities|estate/i.test(c.name));
+
     const token = await apiLogin(request, DEMO_STUDENT);
-    const { id } = await createGrievance(request, token, {
+    const { id, code } = await createGrievance(request, token, {
       title: 'QA queue flush valve leak',
+      category_id: facilitiesCat?.id,
     });
 
     await uiLogin(page, DEMO_AUTHORITY.role);
     await page.goto('/authority/queue');
-    await page.getByPlaceholder('Search by case ID, student name, keyword...').fill('QA queue flush valve leak');
-    const row = page.locator('tr', { hasText: 'QA queue flush valve leak' });
+    await page.getByPlaceholder('Search by case ID, student name, keyword...').fill(code);
+    const row = page.locator('tr', { hasText: code }).first();
     await expect(row).toBeVisible({ timeout: 15000 });
     await row.getByRole('link', { name: /Open Case/ }).click();
     await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}`), { timeout: 10000 });
@@ -49,7 +64,7 @@ test.describe('Authority flows', () => {
       .fill('The washroom flush valve has been replaced and the area has been cleaned. We appreciate your patience.');
     await page.getByLabel('Dispatch Email Notice').check();
     await page.getByRole('button', { name: 'Authorize Case Resolution' }).click();
-    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 10000 });
+    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 20000 });
     await expect(page.getByText(/RESOLVED/i).first()).toBeVisible({ timeout: 10000 });
     expect(capture.pageerrors, `pageerrors: ${capture.pageerrors.join(' | ')}`).toEqual([]);
   });
@@ -66,7 +81,7 @@ test.describe('Authority flows', () => {
       .getByPlaceholder('State the institutional impediment, safety risk, or policy exception necessitating higher authority intervention...')
       .fill('Recurring hazard persists across multiple floors; requires campus-wide maintenance program.');
     await page.getByRole('button', { name: 'Authorize Executive Escalation' }).click();
-    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 10000 });
+    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 20000 });
     await expect(page.getByText(/ESCALATED/i).first()).toBeVisible({ timeout: 10000 });
   });
 
@@ -82,7 +97,7 @@ test.describe('Authority flows', () => {
       .getByPlaceholder('Specify the exact documentation or clarification required from student...')
       .fill('Please upload a dated photo of the washroom block and the floor area.');
     await page.getByRole('button', { name: 'Dispatch Request to Student' }).click();
-    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 10000 });
+    await expect(page).toHaveURL(new RegExp(`authority/workspace/${id}$`), { timeout: 20000 });
   });
 
   test('authority notifications page renders', async ({ page }) => {

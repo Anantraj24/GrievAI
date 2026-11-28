@@ -1,10 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Star, CheckCircle2 } from 'lucide-react';
 import Layout from '../components/Layout';
-import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
 import { Grievance } from '../types';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const AVAILABLE_TAGS = [
   'Prompt Resolution',
@@ -16,115 +20,151 @@ const AVAILABLE_TAGS = [
 ];
 
 const RateExperience: React.FC = () => {
+  useDocumentTitle('Rate Resolution', 'Share feedback on how your grievance was resolved.');
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
+  const commentsId = useId();
 
   const [grievance, setGrievance] = useState<Grievance | null>(null);
+  const [loading, setLoading] = useState(Boolean(id));
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
-  const [selectedTags, setSelectedTags] = useState<string[]>(['Prompt Resolution', 'Clear Communication']);
+  const [selectedTags, setSelectedTags] = useState<string[]>([
+    'Prompt Resolution',
+    'Clear Communication',
+  ]);
   const [feedbackText, setFeedbackText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!id) return;
-    const item = GrievanceService.getById(id);
-    if (item) {
-      setGrievance(item);
-      if (item.feedback) {
-        setRating(item.feedback.rating);
-        setSelectedTags(item.feedback.tags);
-        setFeedbackText(item.feedback.feedbackText);
-      }
+    let cancelled = false;
+    if (!id) {
+      return;
     }
+
+    GrievanceService.getByIdAsync(id)
+      .then((item) => {
+        if (cancelled) return;
+        const resolved = item || GrievanceService.getById(id) || null;
+        setGrievance(resolved);
+        if (resolved?.feedback) {
+          setRating(resolved.feedback.rating);
+          setSelectedTags(resolved.feedback.tags);
+          setFeedbackText(resolved.feedback.feedbackText);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const toggleTag = (tag: string) => {
-    if (selectedTags.includes(tag)) {
-      setSelectedTags((prev) => prev.filter((t) => t !== tag));
-    } else {
-      setSelectedTags((prev) => [...prev, tag]);
-    }
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+    );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!grievance) return;
 
+    const note = feedbackText.trim() || 'Thank you for resolving this issue promptly.';
     setIsSubmitting(true);
     try {
+      await GrievanceService.submitFeedbackAsync(grievance.id, rating, note, selectedTags);
       GrievanceService.submitFeedback(grievance.id, {
         rating,
         tags: selectedTags,
-        feedbackText: feedbackText || 'Thank you for resolving this issue promptly.',
+        feedbackText: note,
         submittedAt: new Date().toISOString(),
       });
-      toast.success('Thank you! Your feedback has been submitted to the Ombudsman.');
+      toast.success('Feedback recorded. Thank you for reviewing your case resolution.');
       navigate(`/student/grievance/${grievance.id}`);
     } catch {
-      toast.error('Failed to submit rating.');
+      toast.error('Could not save your rating. Please try again.');
       setIsSubmitting(false);
     }
   };
 
+  if (loading) {
+    return (
+      <Layout userRoleLabel="Student Portal">
+        <div className="max-w-xl mx-auto w-full my-6">
+          <LoadingSkeleton rows={4} />
+        </div>
+      </Layout>
+    );
+  }
+
   return (
-    <Layout userRoleLabel="Student Portal" userName={user?.name || 'Student'}>
-      <div className="max-w-xl mx-auto w-full my-6 flex flex-col gap-6">
-        <div className="text-center">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-mono font-semibold uppercase tracking-wider mb-2 border border-emerald-500/20">
-            <span className="material-symbols-outlined text-sm">verified</span>
-            Case Resolution Rating
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">Rate Your Resolution Experience</h1>
-          <p className="text-xs text-gray-400 mt-1">
-            Your feedback directly informs our institutional department quality and accountability index.
+    <Layout userRoleLabel="Student Portal">
+      <div className="max-w-xl mx-auto w-full my-4 flex flex-col gap-6">
+        <div>
+          <h1>Rate Your Resolution Experience</h1>
+          <p className="text-sm text-muted mt-1">
+            Your feedback is used to evaluate departmental response quality and service standards.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-[#10131a] border border-[#2D3139] rounded-2xl p-8 flex flex-col gap-6 shadow-2xl">
-          {/* Case Identifier */}
-          <div className="bg-[#171717] border border-[#262626] rounded-xl p-4 flex items-center justify-between">
+        <form
+          onSubmit={handleSubmit}
+          className="bg-surface border border-line rounded-panel p-6 flex flex-col gap-6"
+        >
+          <div className="bg-canvas border border-line rounded-control p-4 flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <span className="text-[10px] font-mono text-gray-500 uppercase">Case Docket</span>
-              <p className="text-sm font-bold text-white truncate">{grievance?.title || 'Case Resolution'}</p>
+              <span className="text-xs text-muted block">Case docket</span>
+              <p className="text-sm font-semibold text-ink truncate">
+                {grievance?.title || 'Case resolution'}
+              </p>
             </div>
-            <span className="font-mono text-xs font-bold text-blue-400 shrink-0">{grievance?.id}</span>
-          </div>
-
-          {/* Star Rating Interactive Selector */}
-          <div className="flex flex-col items-center gap-2 py-3 border-y border-[#262626]">
-            <span className="text-xs font-mono text-gray-400 uppercase tracking-wider">Overall Satisfaction</span>
-            <div className="flex items-center gap-2">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <button
-                  key={star}
-                  type="button"
-                  onMouseEnter={() => setHoverRating(star)}
-                  onMouseLeave={() => setHoverRating(0)}
-                  onClick={() => setRating(star)}
-                  className="p-1 text-3xl transition-transform hover:scale-125 focus:outline-none"
-                >
-                  <span
-                    className={`material-symbols-outlined text-4xl ${
-                      (hoverRating || rating) >= star ? 'text-amber-400' : 'text-gray-600'
-                    }`}
-                    style={{ fontVariationSettings: (hoverRating || rating) >= star ? "'FILL' 1" : "'FILL' 0" }}
-                  >
-                    star
-                  </span>
-                </button>
-              ))}
-            </div>
-            <span className="text-xs font-semibold text-amber-300">
-              {rating === 5 ? 'Exceptional Resolution' : rating === 4 ? 'Satisfactory' : rating === 3 ? 'Neutral' : 'Needs Improvement'}
+            <span className="font-mono text-xs font-medium text-student shrink-0">
+              {grievance?.trackingCode || grievance?.id || id}
             </span>
           </div>
 
-          {/* Quality Tags */}
+          <div className="flex flex-col items-center gap-2.5 py-4 border-y border-line">
+            <span className="text-sm font-medium text-ink">Overall satisfaction</span>
+            <div role="group" aria-label="Star rating" className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map((star) => {
+                const filled = (hoverRating || rating) >= star;
+                return (
+                  <button
+                    key={star}
+                    type="button"
+                    aria-label={`Rate ${star} out of 5 stars`}
+                    aria-pressed={rating === star}
+                    onMouseEnter={() => setHoverRating(star)}
+                    onMouseLeave={() => setHoverRating(0)}
+                    onClick={() => setRating(star)}
+                    className="p-1.5 rounded-control hover:bg-subtle transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
+                  >
+                    <Star
+                      className={`w-7 h-7 ${filled ? 'text-[#B45309] fill-[#F59E0B]' : 'text-line-strong'
+                        }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-xs font-medium text-status-warning">
+              {rating === 5
+                ? 'Exceptional resolution'
+                : rating === 4
+                  ? 'Satisfactory'
+                  : rating === 3
+                    ? 'Neutral'
+                    : 'Needs improvement'}
+            </span>
+          </div>
+
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-mono text-gray-400 uppercase tracking-wider">What went well?</span>
+            <span className="text-sm font-medium text-ink">What went well?</span>
             <div className="flex flex-wrap gap-2">
               {AVAILABLE_TAGS.map((tag) => {
                 const selected = selectedTags.includes(tag);
@@ -132,12 +172,12 @@ const RateExperience: React.FC = () => {
                   <button
                     key={tag}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggleTag(tag)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      selected
-                        ? 'bg-blue-600 text-white font-semibold shadow-md shadow-blue-600/25 border border-blue-500'
-                        : 'bg-[#171717] text-gray-400 hover:text-white border border-[#262626]'
-                    }`}
+                    className={`px-3 py-1.5 rounded-control text-xs font-medium border transition-colors ${selected
+                      ? 'bg-student text-surface border-student'
+                      : 'bg-canvas text-muted hover:text-ink border-line'
+                      }`}
                   >
                     {tag}
                   </button>
@@ -146,37 +186,35 @@ const RateExperience: React.FC = () => {
             </div>
           </div>
 
-          {/* Detailed Feedback Text */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-mono text-gray-400 uppercase tracking-wider">
-              Additional Comments for Institutional Ombudsman
-            </label>
+          <FormField id={commentsId} label="Additional comments (optional)">
             <textarea
+              id={commentsId}
               rows={4}
               value={feedbackText}
               onChange={(e) => setFeedbackText(e.target.value)}
               placeholder="Share any specific notes about response speed, staff conduct, or resolution quality..."
-              className="w-full bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3.5 focus:outline-none focus:border-blue-500 resize-none leading-relaxed"
+              className={`${inputBaseClass} resize-y leading-relaxed`}
             />
-          </div>
+          </FormField>
 
-          {/* Actions */}
-          <div className="flex items-center justify-between pt-2 border-t border-[#262626]">
+          <div className="flex items-center justify-between pt-3 border-t border-line gap-3">
             <Link
               to={`/student/grievance/${id}`}
-              className="text-xs text-gray-400 hover:text-white transition-colors"
+              className="text-sm text-muted hover:text-ink transition-colors"
             >
               Skip for now
             </Link>
 
-            <button
+            <Button
               type="submit"
-              disabled={isSubmitting}
-              className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-emerald-600/30 flex items-center gap-2"
+              tone="student"
+              loading={isSubmitting}
+              loadingLabel="Saving feedback..."
+              disabled={!grievance}
             >
-              <span className="material-symbols-outlined text-sm">check_circle</span>
-              {isSubmitting ? 'Saving Feedback...' : 'Submit Official Rating'}
-            </button>
+              <CheckCircle2 className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Submit Official Rating
+            </Button>
           </div>
         </form>
       </div>

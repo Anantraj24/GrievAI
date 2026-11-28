@@ -1,59 +1,125 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss/base";
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
+:root {
+  --bg-canvas: #F4F6F9;
+  --bg-surface: #FCFDFE;
+  --bg-subtle: #EBF0F6;
+  --border-default: #D4DCE6;
+  --border-strong: #94A3B8;
+  --text-primary: #131B29;
+  --text-muted: #4E5D73;
+  --accent-student: #1B439B;
+  --accent-student-hover: #15357A;
+  --accent-student-tint: #E9EFFC;
+  --accent-authority: #0F5E59;
+  --accent-authority-hover: #0B4743;
+  --accent-authority-tint: #E6F4F2;
+  --accent-admin: #9A4D06;
+  --accent-admin-hover: #7C3D04;
+  --accent-admin-tint: #FEF3E6;
+}
+
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
   * {
-    border-color: #2D3139;
+    border-color: var(--border-default);
   }
+
   body {
-    @apply bg-[#0b0e14] text-on-surface antialiased;
-    font-family: 'Inter', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Geist', sans-serif;
+
+  h1 {
+    font-size: clamp(1.5rem, 1.25rem + 0.9vw, 1.875rem);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
   }
+
+  h2 {
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+  }
+
+  h3, h4 {
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--text-primary);
+  }
+
   code, pre, .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  ::selection {
+    background-color: #DBEAFE;
+    color: #131B29;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-student);
+    outline-offset: 2px;
   }
 }
 
-/* Custom Sleek Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--accent-student);
+  color: #FCFDFE;
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0 0 6px 0;
 }
+
+.skip-link:focus {
+  left: 0.75rem;
+  top: 0.75rem;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle Ledger Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
-  background: #2D3139;
+  background: #C4CFDC;
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
-  background: #424754;
+  background: #94A3B8;
 }
 
-/* Glassmorphism & AI Accents */
-.glass-panel {
-  background: rgba(23, 23, 23, 0.75);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.ai-border-glow {
-  box-shadow: 0 0 15px rgba(59, 130, 246, 0.15);
-}
-
-.ai-purple-glow {
-  box-shadow: 0 0 20px rgba(138, 76, 252, 0.18);
-}
-
-@keyframes slideIn {
+@keyframes panelEnter {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -61,19 +127,15 @@
   }
 }
 
-.animate-slide-in {
-  animation: slideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-panel-enter {
+  animation: panelEnter 180ms cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
-@keyframes pulseSubtle {
-  0%, 100% {
-    opacity: 1;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
-  50% {
-    opacity: 0.6;
-  }
-}
-
-.animate-pulse-subtle {
-  animation: pulseSubtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }

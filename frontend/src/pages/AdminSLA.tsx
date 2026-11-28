@@ -1,82 +1,182 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import AdminLayout from '../components/AdminLayout';
 import { AdminService } from '../services/adminService';
 import { SLAPolicy } from '../types';
 import { PriorityBadge } from '../components/common/Badge';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
+import { Modal } from '../components/common/Modal';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export const AdminSLA: React.FC = () => {
+  useDocumentTitle('SLA Policies & Escalation Matrix', 'Configure resolution windows and breach rules.');
   const toast = useToast();
   const [policies, setPolicies] = useState<SLAPolicy[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [editingPolicy, setEditingPolicy] = useState<SLAPolicy | null>(null);
+  const [editHours, setEditHours] = useState<number>(24);
+  const [saving, setSaving] = useState(false);
+
+  const hoursId = useId();
 
   useEffect(() => {
-    setPolicies(AdminService.getSLAPolicies());
+    let cancelled = false;
+    AdminService.getSLARulesAsync()
+      .then((list) => {
+        if (!cancelled) setPolicies(list);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleToggleAutoEscalate = (policyId: string) => {
-    setPolicies((prev) =>
-      prev.map((p) => {
-        if (p.id === policyId) {
-          const updated = { ...p, autoEscalateOnBreach: !p.autoEscalateOnBreach };
-          toast.info(`Updated auto-escalation policy for ${p.priorityLevel}`);
-          return updated;
-        }
-        return p;
-      })
+    const updated = policies.map((p) =>
+      p.id === policyId ? { ...p, autoEscalateOnBreach: !p.autoEscalateOnBreach } : p
     );
+    setPolicies(updated);
+    AdminService.saveSLAPolicies(updated);
+    const target = updated.find((p) => p.id === policyId);
+    toast.info(
+      `Auto-escalation ${target?.autoEscalateOnBreach ? 'enabled' : 'disabled'} for ${
+        target?.priorityLevel || target?.priority
+      }.`
+    );
+  };
+
+  const openEditHours = (policy: SLAPolicy) => {
+    setEditingPolicy(policy);
+    setEditHours(policy.resolutionHours);
+  };
+
+  const handleSaveHours = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPolicy) return;
+    const priorityKey = editingPolicy.priorityLevel || editingPolicy.priority || 'MEDIUM';
+    setSaving(true);
+    try {
+      await AdminService.updateSLARuleAsync(priorityKey, Number(editHours));
+      const updated = policies.map((p) =>
+        p.id === editingPolicy.id ? { ...p, resolutionHours: Number(editHours) } : p
+      );
+      setPolicies(updated);
+      AdminService.saveSLAPolicies(updated);
+      toast.success(`Updated ${priorityKey} resolution SLA to ${editHours} hours.`);
+      setEditingPolicy(null);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 w-full">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">SLA Policies & Escalation Matrix</h1>
-          <p className="text-xs text-gray-400 mt-1">Configure maximum permissible resolution windows and automatic Ombudsman escalation triggers.</p>
+          <h1>SLA Policies & Escalation Matrix</h1>
+          <p className="text-sm text-muted mt-1">
+            Configure resolution windows and automatic escalation behavior upon SLA breach.
+          </p>
         </div>
 
-        <div className="bg-[#10131a] border border-[#2D3139] rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[700px]">
-              <thead>
-                <tr className="border-b border-[#262626] bg-[#0d1017] text-[10px] font-mono uppercase text-gray-400 tracking-wider">
-                  <th className="py-3 px-5">Priority Level</th>
-                  <th className="py-3 px-4">Response Window</th>
-                  <th className="py-3 px-4">Resolution Window</th>
-                  <th className="py-3 px-4">Auto-Escalate on Breach</th>
-                  <th className="py-3 px-5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1c202a] text-xs">
-                {policies.map((p) => (
-                  <tr key={p.id} className="hover:bg-[#171b26] transition-colors">
-                    <td className="py-4 px-5">
-                      <PriorityBadge priority={p.priorityLevel || p.priority || 'HIGH'} />
-                    </td>
-                    <td className="py-4 px-4 font-mono text-white font-bold">{p.firstResponseHours} Hours</td>
-                    <td className="py-4 px-4 font-mono text-amber-300 font-bold">{p.resolutionHours} Hours</td>
-                    <td className="py-4 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                          p.autoEscalateOnBreach ? 'bg-emerald-500/20 text-emerald-400' : 'bg-gray-800 text-gray-400'
-                        }`}
-                      >
-                        {p.autoEscalateOnBreach ? 'ENABLED' : 'DISABLED'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-5 text-right">
-                      <button
-                        onClick={() => handleToggleAutoEscalate(p.id)}
-                        className="px-3 py-1.5 rounded-lg bg-[#171717] hover:bg-[#262626] border border-[#262626] text-xs text-gray-300 hover:text-white"
-                      >
-                        {p.autoEscalateOnBreach ? 'Disable Auto-Escalate' : 'Enable Auto-Escalate'}
-                      </button>
-                    </td>
+        {loading ? (
+          <LoadingSkeleton rows={4} />
+        ) : (
+          <div className="bg-surface border border-line rounded-panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                  <tr className="border-b border-line bg-subtle/50 text-xs font-medium text-muted">
+                    <th className="py-3 px-5">Priority level</th>
+                    <th className="py-3 px-4 text-right">Response window</th>
+                    <th className="py-3 px-4 text-right">Resolution window</th>
+                    <th className="py-3 px-4">Auto-escalate on breach</th>
+                    <th className="py-3 px-5 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-line text-sm">
+                  {policies.map((p) => (
+                    <tr key={p.id} className="hover:bg-subtle/35 transition-colors">
+                      <td className="py-4 px-5">
+                        <PriorityBadge priority={p.priorityLevel || p.priority || 'HIGH'} />
+                      </td>
+                      <td className="py-4 px-4 text-right font-mono font-medium text-ink tabular-nums">
+                        {p.firstResponseHours} hours
+                      </td>
+                      <td className="py-4 px-4 text-right font-mono font-medium text-admin tabular-nums">
+                        {p.resolutionHours} hours
+                      </td>
+                      <td className="py-4 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-tag text-xs font-medium border ${
+                            p.autoEscalateOnBreach
+                              ? 'bg-status-success-bg text-status-success border-status-success-border'
+                              : 'bg-subtle text-muted border-line'
+                          }`}
+                        >
+                          {p.autoEscalateOnBreach ? 'Enabled' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditHours(p)}
+                            className="px-3 py-1.5 rounded-control bg-canvas hover:bg-subtle border border-line text-xs font-medium text-ink transition-colors"
+                          >
+                            Edit hours
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleAutoEscalate(p.id)}
+                            className="px-3 py-1.5 rounded-control bg-canvas hover:bg-subtle border border-line text-xs font-medium text-muted hover:text-ink transition-colors"
+                          >
+                            {p.autoEscalateOnBreach ? 'Disable auto-escalate' : 'Enable auto-escalate'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
+
+        <Modal
+          isOpen={Boolean(editingPolicy)}
+          onClose={() => setEditingPolicy(null)}
+          title={`Edit SLA window: ${editingPolicy?.priorityLevel || editingPolicy?.priority || ''}`}
+          maxWidth="sm"
+        >
+          <form onSubmit={handleSaveHours} className="flex flex-col gap-4">
+            <FormField id={hoursId} label="Resolution target (hours)" required>
+              <input
+                id={hoursId}
+                type="number"
+                min={1}
+                max={720}
+                required
+                value={editHours}
+                onChange={(e) => setEditHours(Number(e.target.value))}
+                className={`${inputBaseClass} font-mono tabular-nums`}
+              />
+            </FormField>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-line">
+              <Button variant="secondary" size="sm" onClick={() => setEditingPolicy(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" tone="admin" size="sm" loading={saving}>
+                Save policy
+              </Button>
+            </div>
+          </form>
+        </Modal>
       </div>
     </AdminLayout>
   );

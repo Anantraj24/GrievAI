@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../api/api';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { Button } from '../components/ui/Button';
+import { FormField, inputBaseClass } from '../components/ui/FormControls';
 
 const Register: React.FC = () => {
+  useDocumentTitle(
+    'Student registration',
+    'Create a student account in the GrievAI institutional grievance registry.'
+  );
+
   const { login } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -13,125 +22,167 @@ const Register: React.FC = () => {
   const [email, setEmail] = useState('');
   const [studentId, setStudentId] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !password) return;
+    if (!name.trim() || !email.trim() || !password) {
+      setFormError('Complete your full name, email address, and password.');
+      return;
+    }
+    if (password.length < 8) {
+      setFormError('Password must be at least 8 characters long.');
+      return;
+    }
 
+    setFormError('');
     setIsSubmitting(true);
     try {
-      // 1. Register with live backend
       await api.post('/auth/register', {
         email: email.trim(),
         full_name: name.trim(),
-        password: password,
+        password,
       });
 
-      // 2. Automatically log in to get session JWT
       const loginRes = await api.post('/auth/login', {
         email: email.trim(),
-        password: password,
+        password,
       });
 
       await login(loginRes.data.access_token, 'student');
-      toast.success(`Account registered! Welcome to GrievAI, ${name}.`);
+      toast.success(`Account created. Signed in as ${name.trim()}.`);
       navigate('/student/dashboard');
     } catch (err: any) {
-      console.error('Registration error:', err);
-      const errMsg = err?.response?.data?.detail || 'Registration failed. Please check your credentials.';
-      toast.error(errMsg);
+      const errMsg =
+        err?.response?.data?.detail ||
+        'Registration could not be completed. Verify your details and try again.';
+      setFormError(typeof errMsg === 'string' ? errMsg : 'Registration failed.');
+      toast.error(typeof errMsg === 'string' ? errMsg : 'Registration failed.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="bg-[#0b0e14] text-on-surface h-screen w-screen overflow-y-auto flex items-center justify-center p-4 relative font-sans">
-      <div className="relative z-10 w-full max-w-md bg-[#10131a] border border-[#2D3139] p-8 rounded-2xl flex flex-col gap-6 shadow-2xl my-8">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
-            <span className="material-symbols-outlined text-white text-3xl">school</span>
-          </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Student Registration</h1>
-          <p className="text-xs text-gray-400">Enroll your student credential into GrievAI System</p>
+    <div className="min-h-screen bg-canvas text-ink flex flex-col justify-center py-8 px-4 sm:px-6">
+      <main className="w-full max-w-md mx-auto bg-surface border border-line rounded-panel p-6 sm:p-8 flex flex-col gap-6">
+        <div className="flex flex-col gap-1 border-b border-line pb-4">
+          <Link to="/login" className="text-xs font-medium text-student hover:underline mb-1 w-fit">
+            Back to sign in
+          </Link>
+          <h1 className="text-2xl font-semibold text-ink tracking-tight">Student Registration</h1>
+          <p className="text-sm text-muted">
+            Create an institutional account to file and track grievances.
+          </p>
         </div>
 
-        <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-mono text-gray-400 uppercase">Full Name</label>
+        {formError && (
+          <div
+            role="alert"
+            className="p-3.5 rounded-control bg-status-danger-bg border border-status-danger-border text-xs font-medium text-status-danger"
+          >
+            {formError}
+          </div>
+        )}
+
+        <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+          <FormField id="reg-name" label="Full name" required>
             <input
+              id="reg-name"
               type="text"
               required
               disabled={isSubmitting}
               placeholder="e.g. ANANT RAJ"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500"
+              className={inputBaseClass}
             />
-          </div>
+          </FormField>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-mono text-gray-400 uppercase">Student ID / Roll No (Optional)</label>
+          <FormField
+            id="reg-student-id"
+            label="Student ID / Roll number"
+            hint="Optional — used on printed case records."
+          >
             <input
+              id="reg-student-id"
               type="text"
               disabled={isSubmitting}
               placeholder="e.g. 241001020020"
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
-              className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500 font-mono"
+              className={`${inputBaseClass} font-mono`}
             />
-          </div>
+          </FormField>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-mono text-gray-400 uppercase">Institutional Email</label>
+          <FormField id="reg-email" label="Institutional email" required>
             <input
+              id="reg-email"
               type="email"
               required
               disabled={isSubmitting}
               placeholder="student@example.com"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500 font-mono"
+              className={inputBaseClass}
             />
-          </div>
+          </FormField>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-mono text-gray-400 uppercase">Password</label>
-            <input
-              type="password"
-              required
-              disabled={isSubmitting}
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="bg-[#171717] border border-[#2D3139] text-white text-xs rounded-xl p-3 focus:outline-none focus:border-blue-500 font-mono"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs uppercase tracking-wider py-3.5 rounded-xl mt-2 transition-all shadow-lg shadow-blue-600/30 disabled:opacity-50 flex items-center justify-center gap-2"
+          <FormField
+            id="reg-password"
+            label="Password"
+            hint="Use at least 8 characters."
+            required
           >
-            {isSubmitting ? (
-              <>
-                <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                <span>Creating Account...</span>
-              </>
-            ) : (
-              'Create Account & Sign In'
-            )}
-          </button>
+            <div className="relative">
+              <input
+                id="reg-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                disabled={isSubmitting}
+                placeholder="••••••••"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={`${inputBaseClass} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink p-1.5 rounded-control"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </FormField>
+
+          <Button
+            type="submit"
+            loading={isSubmitting}
+            loadingLabel="Creating account..."
+            className="w-full mt-1"
+          >
+            Create Account & Sign In
+          </Button>
         </form>
 
-        <div className="text-center text-xs text-gray-400 pt-2 border-t border-[#262626]">
+        <div className="text-center text-sm text-muted pt-4 border-t border-line">
           <span>Already registered? </span>
-          <Link to="/login" className="text-blue-400 font-semibold hover:underline">
-            Login here
+          <Link to="/login" className="text-student font-medium hover:underline">
+            Sign in here
           </Link>
         </div>
-      </div>
+      </main>
     </div>
   );
 };
