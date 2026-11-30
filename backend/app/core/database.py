@@ -9,10 +9,13 @@ _is_postgres = not _is_sqlite
 
 if _is_sqlite:
     # SQLite — used only for local dev / CI. Enable WAL and busy timeout
-    # to handle concurrent writers without "database is locked" errors.
+    # to handle concurrent writers without "database is locked" or pool exhaustion.
     engine = create_engine(
         settings.DATABASE_URL,
         pool_pre_ping=True,
+        pool_size=20,
+        max_overflow=30,
+        pool_timeout=30,
         connect_args={"check_same_thread": False, "timeout": 30},
     )
 

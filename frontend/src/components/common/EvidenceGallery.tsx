@@ -3,6 +3,7 @@ import { FileText, Image as ImageIcon, Eye, Download, X } from 'lucide-react';
 import { Attachment } from '../../types';
 import { api } from '../../api/api';
 import { useToast } from '../../context/ToastContext';
+import { isSafeDirectUrl, SAFE_RASTER_IMAGE_DATA_URL_RE } from '../../utils/urlSecurity';
 
 interface EvidenceGalleryProps {
   attachments: Attachment[];
@@ -13,17 +14,37 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewName, setPreviewName] = useState<string>('');
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  const ownedBlobUrlRef = React.useRef<string | null>(null);
+
+  const closePreview = React.useCallback(() => {
+    if (ownedBlobUrlRef.current) {
+      URL.revokeObjectURL(ownedBlobUrlRef.current);
+      ownedBlobUrlRef.current = null;
+    }
+    setPreviewUrl(null);
+  }, []);
 
   useEffect(() => {
     if (!previewUrl) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPreviewUrl(null);
+        closePreview();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewUrl]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [previewUrl, closePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (ownedBlobUrlRef.current) {
+        URL.revokeObjectURL(ownedBlobUrlRef.current);
+        ownedBlobUrlRef.current = null;
+      }
+    };
+  }, []);
 
   if (!attachments || attachments.length === 0) {
     return (
@@ -35,7 +56,7 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
 
   const handleOpenAttachment = async (att: Attachment) => {
     const isImg =
-      att.type.startsWith('image/') ||
+      (att.type.startsWith('image/') && !att.type.toLowerCase().includes('svg')) ||
       /\.(png|jpe?g|webp|gif)$/i.test(att.name);
 
     if (!att.url) {
@@ -43,13 +64,20 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
       return;
     }
 
-    // Local blob/data URLs can be viewed directly
+    if (!isSafeDirectUrl(att.url, isImg)) {
+      toast.error('Blocked unsafe attachment URL.');
+      return;
+    }
+
+    // Local blob or validated raster data URLs can be previewed cleanly without active scripts
     if (att.url.startsWith('blob:') || att.url.startsWith('data:')) {
       if (isImg) {
         setPreviewName(att.name);
         setPreviewUrl(att.url);
-      } else {
+      } else if (att.url.startsWith('blob:')) {
         window.open(att.url, '_blank', 'noopener,noreferrer');
+      } else {
+        toast.error('Blocked non-image data attachment preview.');
       }
       return;
     }
@@ -60,6 +88,10 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
       const res = await api.get(att.url, { responseType: 'blob' });
       const blobUrl = URL.createObjectURL(res.data);
       if (isImg) {
+        if (ownedBlobUrlRef.current) {
+          URL.revokeObjectURL(ownedBlobUrlRef.current);
+        }
+        ownedBlobUrlRef.current = blobUrl;
         setPreviewName(att.name);
         setPreviewUrl(blobUrl);
       } else {
@@ -83,10 +115,10 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {attachments.map((att) => {
           const isImg =
-            att.type.startsWith('image/') ||
+            (att.type.startsWith('image/') && !att.type.toLowerCase().includes('svg')) ||
             /\.(png|jpe?g|webp|gif)$/i.test(att.name);
           const isLocalPreviewable =
-            isImg && att.url && (att.url.startsWith('blob:') || att.url.startsWith('data:'));
+            isImg && att.url && (att.url.startsWith('blob:') || SAFE_RASTER_IMAGE_DATA_URL_RE.test(att.url));
 
           return (
             <button
@@ -138,7 +170,7 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
           aria-modal="true"
           aria-label={`Attachment preview: ${previewName}`}
           className="fixed inset-0 z-50 bg-ink/75 flex items-center justify-center p-4"
-          onClick={() => setPreviewUrl(null)}
+          onClick={closePreview}
         >
           <div
             className="relative max-w-4xl max-h-[90vh] overflow-hidden rounded-panel border border-line bg-surface p-3 shadow-overlay"
@@ -148,7 +180,7 @@ export const EvidenceGallery: React.FC<EvidenceGalleryProps> = ({ attachments })
               <span className="text-sm font-medium text-ink truncate">{previewName}</span>
               <button
                 type="button"
-                onClick={() => setPreviewUrl(null)}
+                onClick={closePreview}
                 aria-label="Close image preview"
                 className="p-1.5 rounded-control text-muted hover:text-ink hover:bg-subtle transition-colors"
               >

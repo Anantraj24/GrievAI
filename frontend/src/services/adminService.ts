@@ -10,6 +10,17 @@ import {
 import { AuditService } from './auditService';
 import { api } from '../api/api';
 
+function generateTemporaryPassword(): string {
+  const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*';
+  const bytes = new Uint8Array(16);
+  if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    throw new Error('Secure random password generator unavailable.');
+  }
+  return Array.from(bytes, (b) => charset[b % charset.length]).join('');
+}
+
 export class AdminService {
   // -------------------------------------------------------------------------
   // Live Backend Async Endpoints
@@ -154,7 +165,7 @@ export class AdminService {
         full_name: userData.name,
         email: userData.email,
         role: userData.role,
-        password: userData.password || 'password123',
+        password: userData.password || generateTemporaryPassword(),
       });
       if (res.data) {
         const u = res.data;

@@ -2,6 +2,7 @@ import uuid
 from typing import Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
+from app.api.deps import assert_grievance_access
 from app.models import Grievance, User, StatusHistory, AuditLog
 from app.rules.state_machine import validate_transition
 
@@ -14,7 +15,8 @@ def transition_grievance_status(
 ) -> Grievance:
     """
     Executes a status transition adhering strictly to state machine validation,
-    enforcing role-based permissions and recording an immutable StatusHistory record.
+    enforcing object-level authorization and role-based permissions, and recording
+    an immutable StatusHistory record.
     """
     grievance = db.query(Grievance).filter(Grievance.id == grievance_id).first()
     if not grievance:
@@ -22,7 +24,13 @@ def transition_grievance_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Grievance not found"
         )
-        
+
+    assert_grievance_access(
+        grievance,
+        current_user,
+        student_detail="Students can only modify the status of their own grievances.",
+    )
+
     old_status = grievance.status
     role_name = current_user.role.name if current_user.role else "student"
     is_owner = (grievance.student_id == current_user.id)

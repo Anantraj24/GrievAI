@@ -1,4 +1,5 @@
 import React from 'react';
+import { isSafeDirectUrl } from '../../utils/urlSecurity';
 
 interface AvatarProps {
   name?: string;
@@ -33,6 +34,15 @@ const toneClasses: Record<NonNullable<AvatarProps['tone']>, string> = {
   neutral: 'bg-subtle text-ink border-line',
 };
 
+function isSafeAvatarSrc(src?: string): boolean {
+  if (!src) return false;
+  const trimmed = src.trim();
+  if (trimmed.includes('dicebear.com') || trimmed.includes('unsplash.com') || trimmed.startsWith('blob:')) {
+    return false;
+  }
+  return isSafeDirectUrl(trimmed, true);
+}
+
 /**
  * Deterministic initials avatar avoiding external avatar API dependencies.
  * Renders an image only when a non-external or valid custom avatar URL is supplied.
@@ -44,7 +54,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   tone = 'neutral',
 }) => {
   const [imgError, setImgError] = React.useState(false);
-  const hasUsableSrc = Boolean(src && !src.includes('dicebear.com') && !src.includes('unsplash.com') && !imgError);
+  const hasUsableSrc = Boolean(isSafeAvatarSrc(src) && !imgError);
 
   if (hasUsableSrc) {
     return (

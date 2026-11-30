@@ -1,16 +1,16 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, EmailStr
+from typing import Optional, List
+from pydantic import BaseModel, Field
 
 class DepartmentCreate(BaseModel):
-    name: str
-    description: Optional[str] = None
+    name: str = Field(..., min_length=2, max_length=150)
+    description: Optional[str] = Field(None, max_length=1000)
     is_active: bool = True
 
 class DepartmentUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: Optional[str] = Field(None, min_length=2, max_length=150)
+    description: Optional[str] = Field(None, max_length=1000)
     is_active: Optional[bool] = None
 
 class DepartmentResponse(BaseModel):
@@ -25,7 +25,7 @@ class DepartmentResponse(BaseModel):
         from_attributes = True
 
 class SubcategoryCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=2, max_length=150)
 
 class SubcategoryResponse(BaseModel):
     id: uuid.UUID
@@ -37,13 +37,13 @@ class SubcategoryResponse(BaseModel):
         from_attributes = True
 
 class CategoryCreate(BaseModel):
-    name: str
-    default_priority_policy: Optional[str] = "MEDIUM"
+    name: str = Field(..., min_length=2, max_length=150)
+    default_priority_policy: Optional[str] = Field("MEDIUM", max_length=32)
     is_active: bool = True
 
 class CategoryUpdate(BaseModel):
-    name: Optional[str] = None
-    default_priority_policy: Optional[str] = None
+    name: Optional[str] = Field(None, min_length=2, max_length=150)
+    default_priority_policy: Optional[str] = Field(None, max_length=32)
     is_active: Optional[bool] = None
 
 class CategoryResponse(BaseModel):
@@ -59,7 +59,7 @@ class CategoryResponse(BaseModel):
         from_attributes = True
 
 class SLARuleUpdate(BaseModel):
-    hours: int
+    hours: int = Field(..., ge=1, le=8760)
 
 class SLARuleResponse(BaseModel):
     id: uuid.UUID

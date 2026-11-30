@@ -453,3 +453,13 @@ class InstitutionSetting(Base):
     value = Column(JSON_TYPE, nullable=False)
     description = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class RevokedToken(Base):
+    __tablename__ = 'revoked_tokens'
+
+    id = Column(UUID_TYPE, primary_key=True, default=uuid.uuid4)
+    jti = Column(Text, unique=True, nullable=False, index=True)
+    user_id = Column(UUID_TYPE, ForeignKey('users.id', ondelete='CASCADE'), nullable=True, index=True)
+    revoked_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=True, index=True)

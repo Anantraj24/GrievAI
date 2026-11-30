@@ -6,25 +6,31 @@ import { UserRole } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { api } from '../../api/api';
 
-const ROLE_DEMO_MAP: Record<UserRole, { email: string; label: string; targetRoute: string }> = {
-  student: {
-    email: 'student@example.com',
-    label: 'Student',
-    targetRoute: '/student/dashboard',
-  },
-  authority: {
-    email: 'ramesh.sharma@institution.edu',
-    label: 'Authority',
-    targetRoute: '/authority/dashboard',
-  },
-  admin: {
-    email: 'admin@example.com',
-    label: 'Admin',
-    targetRoute: '/admin/dashboard',
-  },
-};
+const IS_DEMO_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 
-export const DemoRoleSwitcher: React.FC = () => {
+const ROLE_DEMO_MAP: Record<UserRole, { email: string; label: string; targetRoute: string }> =
+  IS_DEMO_ENABLED
+    ? {
+        student: {
+          email: 'student@example.com',
+          label: 'Student',
+          targetRoute: '/student/dashboard',
+        },
+        authority: {
+          email: 'ramesh.sharma@institution.edu',
+          label: 'Authority',
+          targetRoute: '/authority/dashboard',
+        },
+        admin: {
+          email: 'admin@example.com',
+          label: 'Admin',
+          targetRoute: '/admin/dashboard',
+        },
+      }
+    : ({} as Record<UserRole, { email: string; label: string; targetRoute: string }>);
+
+const DemoRoleSwitcherPanel: React.FC = () => {
   const { userRole, switchRole, user, login } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -33,6 +39,7 @@ export const DemoRoleSwitcher: React.FC = () => {
 
   const handleSwitch = async (role: UserRole) => {
     const target = ROLE_DEMO_MAP[role];
+    if (!target) return;
     setSwitching(role);
     try {
       const res = await api.post('/auth/login', {
@@ -111,4 +118,9 @@ export const DemoRoleSwitcher: React.FC = () => {
       </button>
     </div>
   );
+};
+
+export const DemoRoleSwitcher: React.FC = () => {
+  if (!IS_DEMO_ENABLED) return null;
+  return <DemoRoleSwitcherPanel />;
 };

@@ -2,9 +2,10 @@ import uuid
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from sqlalchemy import desc, or_
+from sqlalchemy import desc, func, or_
 
 from app.api import deps
+from app.core.rate_limit import escape_like_pattern
 from app.models import (
     User,
     Role,
@@ -13,10 +14,9 @@ from app.models import (
     Subcategory,
     SLARule,
     InstitutionalIssue,
-    InstitutionalIssueMember,
-    AuditLog
 )
 from app.core import security
+from app.schemas.enums import PriorityLevel
 from app.schemas.auth import UserResponse, UserCreate, UserUpdate
 from app.schemas.admin import (
     DepartmentCreate,
@@ -41,23 +41,29 @@ router = APIRouter(dependencies=[Depends(deps.require_role(["admin"]))])
 
 @router.get("/users", response_model=List[UserResponse])
 def list_users(
-    role: Optional[str] = None,
+    role: Optional[str] = Query(None, max_length=32),
     department_id: Optional[uuid.UUID] = None,
-    search: Optional[str] = None,
+    search: Optional[str] = Query(None, max_length=200),
+    limit: int = Query(200, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(deps.get_db)
 ) -> Any:
-    """List all users with filtering and search."""
+    """List users with filtering, safe LIKE search, and bounded pagination."""
     query = db.query(User)
     if role:
         query = query.join(User.role).filter(Role.name.ilike(role.strip()))
     if department_id:
         query = query.filter(User.department_id == department_id)
-    if search:
-        search_fmt = f"%{search.strip()}%"
+    if search and search.strip():
+        escaped = escape_like_pattern(search.strip())
+        search_fmt = f"%{escaped}%"
         query = query.filter(
-            or_(User.full_name.ilike(search_fmt), User.email.ilike(search_fmt))
+            or_(
+                User.full_name.ilike(search_fmt, escape="\\"),
+                User.email.ilike(search_fmt, escape="\\"),
+            )
         )
-    users = query.order_by(desc(User.created_at)).all()
+    users = query.order_by(desc(User.created_at)).offset(offset).limit(limit).all()
     return [
         UserResponse(
             id=u.id,
@@ -79,7 +85,8 @@ def create_user(
     db: Session = Depends(deps.get_db)
 ) -> Any:
     """Create a new user (Staff/Authority/Student) via Admin Center."""
-    existing = db.query(User).filter(User.email == user_in.email).first()
+    norm_email = user_in.email.strip().lower()
+    existing = db.query(User).filter(func.lower(User.email) == norm_email).first()
     if existing:
         raise HTTPException(status_code=400, detail="User with this email already exists.")
 
@@ -87,13 +94,18 @@ def create_user(
     if user_in.role_id:
         role = db.query(Role).filter(Role.id == user_in.role_id).first()
     elif user_in.role:
-        role = db.query(Role).filter(Role.name.ilike(user_in.role)).first()
+        role = db.query(Role).filter(Role.name.ilike(user_in.role.strip())).first()
     if not role:
         raise HTTPException(status_code=404, detail="Specified role could not be resolved.")
 
+    if user_in.department_id:
+        dept = db.query(Department).filter(Department.id == user_in.department_id).first()
+        if not dept:
+            raise HTTPException(status_code=404, detail="Specified department not found.")
+
     user = User(
-        email=user_in.email,
-        full_name=user_in.full_name,
+        email=norm_email,
+        full_name=user_in.full_name.strip(),
         password_hash=security.get_password_hash(user_in.password),
         role_id=role.id,
         department_id=user_in.department_id,
@@ -120,19 +132,27 @@ def create_user(
 def update_user(
     id: uuid.UUID,
     user_in: UserUpdate,
-    db: Session = Depends(deps.get_db)
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_role(["admin"])),
 ) -> Any:
     """Update user profile or status."""
     user = db.query(User).filter(User.id == id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
 
+    if user_in.is_active is False and user.id == current_user.id:
+        raise HTTPException(status_code=400, detail="Administrators cannot deactivate their own account.")
+
+    if user_in.department_id is not None:
+        dept = db.query(Department).filter(Department.id == user_in.department_id).first()
+        if not dept:
+            raise HTTPException(status_code=404, detail="Specified department not found.")
+        user.department_id = user_in.department_id
+
     if user_in.full_name is not None:
-        user.full_name = user_in.full_name
+        user.full_name = user_in.full_name.strip()
     if user_in.avatar_url is not None:
         user.avatar_url = user_in.avatar_url
-    if user_in.department_id is not None:
-        user.department_id = user_in.department_id
     if user_in.is_active is not None:
         user.is_active = user_in.is_active
 
@@ -155,9 +175,12 @@ def update_user(
 @router.delete("/users/{id}", response_model=dict)
 def deactivate_user(
     id: uuid.UUID,
-    db: Session = Depends(deps.get_db)
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_role(["admin"])),
 ) -> Any:
     """Deactivate a user account."""
+    if id == current_user.id:
+        raise HTTPException(status_code=400, detail="Administrators cannot deactivate their own account.")
     user = db.query(User).filter(User.id == id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -288,6 +311,12 @@ def update_sla_rule(
 ) -> Any:
     """Update or create SLA target hours for a given priority level."""
     norm_p = priority.upper().strip()
+    valid_priorities = {p.value for p in PriorityLevel}
+    if norm_p not in valid_priorities:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Invalid priority '{priority}'. Allowed values: {sorted(valid_priorities)}.",
+        )
     rule = db.query(SLARule).filter(SLARule.priority == norm_p).first()
     if not rule:
         rule = SLARule(priority=norm_p, hours=rule_in.hours)

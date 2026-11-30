@@ -10,29 +10,34 @@ import { Button } from '../components/ui/Button';
 import { FormField, inputBaseClass } from '../components/ui/FormControls';
 import { Modal } from '../components/common/Modal';
 
+const IS_DEMO_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+
 const DEMO_ACCOUNTS: Record<
   UserRole,
   { email: string; password: string; label: string; description: string }
-> = {
-  student: {
-    email: 'student@example.com',
-    password: 'password123',
-    label: 'student',
-    description: 'File complaints and track resolutions',
-  },
-  authority: {
-    email: 'ramesh.sharma@institution.edu',
-    password: 'password123',
-    label: 'authority',
-    description: 'Triage department cases and respond',
-  },
-  admin: {
-    email: 'admin@example.com',
-    password: 'password123',
-    label: 'admin',
-    description: 'Monitor SLAs, clusters, and policies',
-  },
-};
+> = IS_DEMO_ENABLED
+  ? {
+      student: {
+        email: 'student@example.com',
+        password: 'password123',
+        label: 'student',
+        description: 'File complaints and track resolutions',
+      },
+      authority: {
+        email: 'ramesh.sharma@institution.edu',
+        password: 'password123',
+        label: 'authority',
+        description: 'Triage department cases and respond',
+      },
+      admin: {
+        email: 'admin@example.com',
+        password: 'password123',
+        label: 'admin',
+        description: 'Monitor SLAs, clusters, and policies',
+      },
+    }
+  : ({} as Record<UserRole, { email: string; password: string; label: string; description: string }>);
 
 const Login: React.FC = () => {
   useDocumentTitle(
@@ -107,7 +112,9 @@ const Login: React.FC = () => {
   };
 
   const handleQuickDemo = (role: UserRole) => {
+    if (!IS_DEMO_ENABLED) return;
     const account = DEMO_ACCOUNTS[role];
+    if (!account) return;
     setEmail(account.email);
     setPassword(account.password);
     executeLogin(account.email, account.password);
@@ -168,48 +175,50 @@ const Login: React.FC = () => {
             </p>
           </div>
 
-          <div className="bg-surface border border-line rounded-panel p-4 flex flex-col gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink">Demo portal access</h2>
-              <p className="text-xs text-muted mt-0.5">
-                Sign in directly using pre-seeded campus accounts.
-              </p>
-            </div>
+          {IS_DEMO_ENABLED && (
+            <div className="bg-surface border border-line rounded-panel p-4 flex flex-col gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">Demo portal access</h2>
+                <p className="text-xs text-muted mt-0.5">
+                  Sign in directly using pre-seeded campus accounts.
+                </p>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
-              {(Object.entries(DEMO_ACCOUNTS) as [UserRole, typeof DEMO_ACCOUNTS[UserRole]][]).map(
-                ([role, acc]) => {
-                  const Icon =
-                    role === 'student'
-                      ? GraduationCap
-                      : role === 'authority'
-                        ? ShieldCheck
-                        : Scale;
-                  return (
-                    <button
-                      key={role}
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={() => handleQuickDemo(role)}
-                      aria-label={role}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-control border border-line bg-canvas hover:bg-subtle hover:border-line-strong text-left transition-colors disabled:opacity-50"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <Icon className="w-4 h-4 text-student shrink-0" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span className="block text-sm font-medium text-ink capitalize">
-                            {acc.label}
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+                {(Object.entries(DEMO_ACCOUNTS) as [UserRole, typeof DEMO_ACCOUNTS[UserRole]][]).map(
+                  ([role, acc]) => {
+                    const Icon =
+                      role === 'student'
+                        ? GraduationCap
+                        : role === 'authority'
+                          ? ShieldCheck
+                          : Scale;
+                    return (
+                      <button
+                        key={role}
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => handleQuickDemo(role)}
+                        aria-label={role}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-control border border-line bg-canvas hover:bg-subtle hover:border-line-strong text-left transition-colors disabled:opacity-50"
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-4 h-4 text-student shrink-0" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-ink capitalize">
+                              {acc.label}
+                            </span>
+                            <span className="block text-xs text-muted truncate">{acc.description}</span>
                           </span>
-                          <span className="block text-xs text-muted truncate">{acc.description}</span>
                         </span>
-                      </span>
-                      <span className="text-xs font-medium text-student shrink-0">Sign in</span>
-                    </button>
-                  );
-                }
-              )}
+                        <span className="text-xs font-medium text-student shrink-0">Sign in</span>
+                      </button>
+                    );
+                  }
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </section>
 
         {/* Right: Sign-in Form */}

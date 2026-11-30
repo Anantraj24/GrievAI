@@ -17,14 +17,25 @@ export const AdminAuditLogs: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
 
+  const sanitizeCsvCell = (val: string) => {
+    const escaped = val.replace(/"/g, '""');
+    const safe = /^[=+\-@\t\r]/.test(escaped) ? `'${escaped}` : escaped;
+    return `"${safe}"`;
+  };
+
   const handleExportCSV = () => {
     const header = 'ID,Timestamp,Actor,Role,Action,GrievanceID,Details\n';
     const rows = logs
-      .map(
-        (l) =>
-          `"${l.id}","${l.timestamp}","${l.actorName}","${l.actorRole}","${l.action}","${
-            l.grievanceId || ''
-          }","${l.details.replace(/"/g, '""')}"`
+      .map((l) =>
+        [
+          sanitizeCsvCell(l.id),
+          sanitizeCsvCell(l.timestamp),
+          sanitizeCsvCell(l.actorName),
+          sanitizeCsvCell(l.actorRole),
+          sanitizeCsvCell(l.action),
+          sanitizeCsvCell(l.grievanceId || ''),
+          sanitizeCsvCell(l.details),
+        ].join(',')
       )
       .join('\n');
 

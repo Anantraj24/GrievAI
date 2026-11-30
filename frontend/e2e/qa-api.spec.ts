@@ -150,10 +150,28 @@ test.describe('API contract, RBAC and security', () => {
     });
     expect([400, 415]).toContain(exeName.status());
 
+    const spoofedPng = await request.post(`${API_BASE}/grievances/${ownerId}/evidence`, {
+      headers: authHeaders(studentToken),
+      multipart: {
+        file: { name: 'proof-spoof.png', mimeType: 'image/png', buffer: Buffer.from('PNGDATA') },
+      },
+    });
+    expect(spoofedPng.status()).toBe(400);
+
+    const svgAttempt = await request.post(`${API_BASE}/grievances/${ownerId}/evidence`, {
+      headers: authHeaders(studentToken),
+      multipart: {
+        file: { name: 'xss.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg onload="alert(1)"/>') },
+      },
+    });
+    expect(svgAttempt.status()).toBe(400);
+
+    // Valid PNG magic signature header
+    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
     const success = await request.post(`${API_BASE}/grievances/${ownerId}/evidence`, {
       headers: authHeaders(studentToken),
       multipart: {
-        file: { name: 'proof.png', mimeType: 'image/png', buffer: Buffer.from('PNGDATA') },
+        file: { name: 'proof.png', mimeType: 'image/png', buffer: validPng },
       },
     });
     expect(success.status()).toBe(201);

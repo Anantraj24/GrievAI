@@ -41,9 +41,7 @@ const SubmitGrievance: React.FC = () => {
   const [location, setLocation] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
-  const [categories, setCategories] = useState<Category[]>(() =>
-    user?.role === 'admin' ? [] : AdminService.getCategories()
-  );
+  const [categories, setCategories] = useState<Category[]>([]);
   const [attachments, setAttachments] = useState<
     Array<{ name: string; size: string; type: string; url: string }>
   >([]);
@@ -53,7 +51,6 @@ const SubmitGrievance: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
   useEffect(() => {
-    if (user?.role !== 'admin') return;
     let cancelled = false;
     AdminService.getCategoriesAsync()
       .then((cats) => {
@@ -61,11 +58,11 @@ const SubmitGrievance: React.FC = () => {
           setCategories(cats);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
-  }, [user?.role]);
+  }, []);
 
   // Debounced advisory triage preview
   useEffect(() => {

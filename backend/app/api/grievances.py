@@ -7,6 +7,7 @@ from sqlalchemy import or_, desc
 from sqlalchemy.exc import IntegrityError
 
 from app.api import deps
+from app.core.rate_limit import enforce_rate_limit, escape_like_pattern
 from app.models import (
     User,
     Grievance,
@@ -157,7 +158,12 @@ def map_grievance_to_response(g: Grievance, current_user: User) -> GrievanceResp
     )
 
 
-@router.post("", response_model=GrievanceResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=GrievanceResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(enforce_rate_limit("grievance_create", limit=100, window_seconds=60))],
+)
 def create_grievance(
     grievance_in: GrievanceCreate,
     background_tasks: BackgroundTasks,
@@ -167,14 +173,20 @@ def create_grievance(
     """
     Submit a new student grievance, computing initial priority and triggering AI triage.
     """
-    code = generate_grievance_code(db)
-    
-    # 1. Resolve initial category details if passed
+    # 1. Resolve and validate category/subcategory references
     cat_name = None
     if grievance_in.category_id:
         cat_obj = db.query(Category).filter(Category.id == grievance_in.category_id).first()
-        if cat_obj:
-            cat_name = cat_obj.name
+        if not cat_obj:
+            raise HTTPException(status_code=404, detail="Specified category not found.")
+        cat_name = cat_obj.name
+
+    if grievance_in.subcategory_id:
+        sub_obj = db.query(Subcategory).filter(Subcategory.id == grievance_in.subcategory_id).first()
+        if not sub_obj:
+            raise HTTPException(status_code=404, detail="Specified subcategory not found.")
+        if grievance_in.category_id and sub_obj.category_id != grievance_in.category_id:
+            raise HTTPException(status_code=400, detail="Subcategory does not belong to specified category.")
 
     # 2. Initial Deterministic Priority Calculation
     initial_priority, reasons = calculate_priority(
@@ -247,11 +259,11 @@ def create_grievance(
 
 @router.get("", response_model=GrievanceListResponse)
 def list_grievances(
-    status_filter: Optional[str] = Query(None, alias="status"),
-    priority_filter: Optional[str] = Query(None, alias="priority"),
+    status_filter: Optional[str] = Query(None, alias="status", max_length=40),
+    priority_filter: Optional[str] = Query(None, alias="priority", max_length=40),
     department_id: Optional[uuid.UUID] = Query(None),
     category_id: Optional[uuid.UUID] = Query(None),
-    search: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     db: Session = Depends(deps.get_db),
@@ -271,7 +283,15 @@ def list_grievances(
             query = query.filter(
                 or_(
                     Grievance.assigned_department_id == current_user.department_id,
-                    Grievance.assigned_authority_id == current_user.id
+                    Grievance.assigned_authority_id == current_user.id,
+                    (Grievance.assigned_department_id.is_(None) & Grievance.assigned_authority_id.is_(None)),
+                )
+            )
+        else:
+            query = query.filter(
+                or_(
+                    Grievance.assigned_authority_id == current_user.id,
+                    (Grievance.assigned_department_id.is_(None) & Grievance.assigned_authority_id.is_(None)),
                 )
             )
 
@@ -284,13 +304,14 @@ def list_grievances(
         query = query.filter(Grievance.assigned_department_id == department_id)
     if category_id:
         query = query.filter(Grievance.category_id == category_id)
-    if search:
-        search_fmt = f"%{search.strip()}%"
+    if search and search.strip():
+        escaped = escape_like_pattern(search.strip())
+        search_fmt = f"%{escaped}%"
         query = query.filter(
             or_(
-                Grievance.title.ilike(search_fmt),
-                Grievance.description.ilike(search_fmt),
-                Grievance.grievance_code.ilike(search_fmt)
+                Grievance.title.ilike(search_fmt, escape="\\"),
+                Grievance.description.ilike(search_fmt, escape="\\"),
+                Grievance.grievance_code.ilike(search_fmt, escape="\\")
             )
         )
 
@@ -318,12 +339,11 @@ def get_grievance_by_id(
     if not grievance:
         raise HTTPException(status_code=404, detail="Grievance not found.")
 
-    role = current_user.role.name.lower() if current_user.role else "student"
-    if role == RoleEnum.STUDENT.value and grievance.student_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to view this grievance."
-        )
+    deps.assert_grievance_access(
+        grievance,
+        current_user,
+        student_detail="You are not authorized to view this grievance.",
+    )
 
     return map_grievance_to_response(grievance, current_user)
 
@@ -362,9 +382,29 @@ def assign_grievance(
     if not grievance:
         raise HTTPException(status_code=404, detail="Grievance not found.")
 
+    deps.assert_grievance_access(grievance, current_user)
+
     assignee = db.query(User).filter(User.id == assign_in.assigned_to_user_id).first()
-    if not assignee:
+    if not assignee or not assignee.is_active:
         raise HTTPException(status_code=404, detail="Assigned user not found.")
+
+    assignee_role = assignee.role.name.lower() if assignee.role else ""
+    if assignee_role not in {RoleEnum.AUTHORITY.value, RoleEnum.ADMIN.value}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Grievances can only be assigned to active authority or admin users.",
+        )
+
+    if assign_in.department_id:
+        target_dept = db.query(Department).filter(Department.id == assign_in.department_id).first()
+        if not target_dept:
+            raise HTTPException(status_code=404, detail="Target department not found.")
+        caller_role = current_user.role.name.lower() if current_user.role else ""
+        if caller_role == RoleEnum.AUTHORITY.value and current_user.department_id and assign_in.department_id != current_user.department_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Authorities cannot transfer cases to another department.",
+            )
 
     grievance.assigned_authority_id = assignee.id
     if assign_in.department_id:
@@ -413,12 +453,15 @@ def add_comment(
     if not grievance:
         raise HTTPException(status_code=404, detail="Grievance not found.")
 
+    deps.assert_grievance_access(
+        grievance,
+        current_user,
+        student_detail="Unauthorized.",
+    )
+
     role = current_user.role.name.lower() if current_user.role else "student"
-    if role == RoleEnum.STUDENT.value:
-        if grievance.student_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Unauthorized.")
-        if comment_in.is_internal_only:
-            raise HTTPException(status_code=400, detail="Students cannot post internal-only notes.")
+    if role == RoleEnum.STUDENT.value and comment_in.is_internal_only:
+        raise HTTPException(status_code=400, detail="Students cannot post internal-only notes.")
 
     comment = Comment(
         grievance_id=grievance.id,

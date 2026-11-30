@@ -371,7 +371,9 @@ export const PortalShell: React.FC<PortalShellProps> = ({
         </main>
       </div>
 
-      <DemoRoleSwitcher />
+      {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true') && (
+        <DemoRoleSwitcher />
+      )}
     </div>
   );
 };

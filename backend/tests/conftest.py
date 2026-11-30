@@ -8,6 +8,7 @@ from fastapi import Depends
 
 from app.main import app
 from app.core.database import Base, get_db
+from app.core.rate_limit import rate_limiter
 from app.models import Role, User, Department, Category, Subcategory, SLARule
 from app.core.security import get_password_hash
 from app.api.deps import require_role
@@ -40,6 +41,7 @@ def setup_test_schema():
 @pytest.fixture(autouse=True)
 def clean_and_seed_db():
     """Reset and seed essential lookup data for each test cleanly without dropping schema."""
+    rate_limiter.reset()
     db = TestingSessionLocal()
     try:
         # Clear existing rows in reverse dependency order

@@ -4,6 +4,9 @@ import { User, UserRole } from '../types';
 import { api } from '../api/api';
 import { storage } from '../services/storage';
 
+const IS_DEMO_ENABLED =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
+
 interface AuthContextType {
   isAuthenticated: boolean;
   userRole: UserRole | null;
@@ -121,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const liveUser = await fetchProfile(onBeforeCommit);
-      if (!liveUser && explicitRole) {
+      if (!liveUser && explicitRole && IS_DEMO_ENABLED) {
         storage.set('grievai_current_role', explicitRole);
         onBeforeCommit?.(explicitRole);
         setUserRole(explicitRole);
@@ -134,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchRole = useCallback(
     (role: UserRole) => {
+      if (!IS_DEMO_ENABLED) return;
       setUserRole(role);
       storage.set('grievai_current_role', role);
       if (user) {
@@ -160,9 +164,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [fetchProfile]);
 
   const logout = useCallback(() => {
-    api.post('/auth/logout').catch(() => {});
+    const token = localStorage.getItem('access_token');
+    const revokePromise = token
+      ? api
+          .post(
+            '/auth/logout',
+            undefined,
+            { headers: { Authorization: `Bearer ${token}` }, timeout: 500 }
+          )
+          .catch(() => {})
+      : Promise.resolve();
+
     clearSession();
-    window.location.href = '/login';
+    void Promise.race([
+      revokePromise,
+      new Promise((resolve) => setTimeout(resolve, 250)),
+    ]).finally(() => {
+      window.location.replace('/login');
+    });
   }, [clearSession]);
 
   return (

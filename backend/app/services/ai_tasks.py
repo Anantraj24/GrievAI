@@ -13,22 +13,37 @@ logger = logging.getLogger(__name__)
 
 async def process_grievance_ai(grievance_id: uuid.UUID):
     """
-    Background task to process grievance with AI:
-    1. Extract structured NLU entities, category, signals & confidence
-    2. Generate vector embedding & store in grievance_embeddings
-    3. Find semantic duplicates and store in grievance_relations
-    4. Apply deterministic routing, priority & SLA calculation
+    Background task to process grievance with AI without holding a DB pool
+    connection open across slow external LLM HTTP calls:
+    1. Load grievance text & close session before network I/O
+    2. Run embedding & NLU extraction concurrently
+    3. Re-acquire DB session to persist embeddings, duplicate relations, analysis & routing
     """
+    text_content = ""
+    location = None
     db = SessionLocal()
     try:
         grievance = db.query(Grievance).filter(Grievance.id == grievance_id).first()
         if not grievance:
             return
-            
         text_content = f"{grievance.title or ''}\n{grievance.description}".strip()
-        
-        # 1. Generate Embeddings
-        embedding = await ai_client.generate_embedding(text_content)
+        location = grievance.location
+    finally:
+        db.close()
+
+    # Run external AI HTTP calls with zero DB connections checked out
+    embedding, analysis_data = await asyncio.gather(
+        ai_client.generate_embedding(text_content),
+        ai_client.analyze_grievance(text=text_content, location=location),
+    )
+
+    db = SessionLocal()
+    try:
+        grievance = db.query(Grievance).filter(Grievance.id == grievance_id).first()
+        if not grievance:
+            return
+
+        # 1. Save Embeddings
         if embedding and len(embedding) == 1024:
             existing_emb = db.query(GrievanceEmbedding).filter(GrievanceEmbedding.grievance_id == grievance_id).first()
             if not existing_emb:
@@ -50,7 +65,6 @@ async def process_grievance_ai(grievance_id: uuid.UUID):
                     score = cosine_similarity(list(embedding), list(prev.embedding))
                     if score >= 0.75:
                         rel_type = "DUPLICATE" if score >= 0.85 else "RELATED"
-                        # Check existing relation
                         existing_rel = db.query(GrievanceRelation).filter(
                             or_(
                                 (GrievanceRelation.grievance_id_a == grievance_id) & (GrievanceRelation.grievance_id_b == prev.grievance_id),
@@ -65,10 +79,8 @@ async def process_grievance_ai(grievance_id: uuid.UUID):
                                 relation_type=rel_type
                             )
                             db.add(rel)
-            
-        # 3. Extract Structured NLU Analysis
-        analysis_data = await ai_client.analyze_grievance(text=text_content, location=grievance.location)
-        
+
+        # 3. Store Structured NLU Analysis
         pred_cat_id = None
         pred_subcat_id = None
         from app.models import Category, Subcategory
@@ -100,10 +112,10 @@ async def process_grievance_ai(grievance_id: uuid.UUID):
         )
         db.add(ai_analysis)
         db.commit()
-        
+
         # 4. Apply Deterministic Priority & Routing
         apply_routing(db, grievance_id)
-        
+
     except Exception as e:
         logger.error(f"Error in background AI task: {e}")
         db.rollback()

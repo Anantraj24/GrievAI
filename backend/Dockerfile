@@ -31,8 +31,13 @@ ENV PYTHONDONTWRITEBYTECODE=1
 # Copy application source code
 COPY . .
 
-# Ensure entrypoint is executable and storage directory exists
-RUN mkdir -p storage/evidence && chmod +x entrypoint.sh
+# Ensure entrypoint is executable, storage directory exists, and run as non-root user
+RUN useradd --create-home --shell /bin/sh appuser \
+    && mkdir -p storage/evidence \
+    && chmod +x entrypoint.sh \
+    && chown -R appuser:appuser /app
+
+USER appuser
 
 EXPOSE 8000
 

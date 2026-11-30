@@ -62,9 +62,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, size = 'sm' })
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-tag border font-medium whitespace-nowrap ${
-        size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
-      } ${cfg.classes}`}
+      className={`inline-flex items-center gap-1.5 rounded-tag border font-medium whitespace-nowrap ${size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
+        } ${cfg.classes}`}
     >
       <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} aria-hidden="true" />
       <span>{cfg.label}</span>
@@ -88,9 +87,8 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ priority, size = '
   const styles = priorityConfig[priority] || 'bg-subtle text-muted border-line';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-tag border font-semibold whitespace-nowrap ${
-        size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-      } ${styles}`}
+      className={`inline-flex items-center gap-1 rounded-tag border font-semibold whitespace-nowrap ${size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+        } ${styles}`}
     >
       {priority === 'CRITICAL' && (
         <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />

@@ -1,13 +1,13 @@
-from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Optional, List, Literal
 from uuid import UUID
 from datetime import datetime
-from app.schemas.enums import GrievanceStatus, PriorityLevel, RelationType
+from app.schemas.enums import GrievanceStatus
 
 class GrievanceBase(BaseModel):
-    title: Optional[str] = None
-    description: str = Field(..., min_length=1, description="The raw natural-language complaint")
-    location: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=200)
+    description: str = Field(..., min_length=1, max_length=10000, description="The raw natural-language complaint")
+    location: Optional[str] = Field(None, max_length=300)
     incident_date: Optional[datetime] = None
     is_anonymous: bool = False
 
@@ -16,16 +16,22 @@ class GrievanceCreate(GrievanceBase):
     subcategory_id: Optional[UUID] = None
 
 class StatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: GrievanceStatus
-    reason: Optional[str] = None
+    reason: Optional[str] = Field(None, max_length=4000)
 
 class AssignmentUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     assigned_to_user_id: UUID
     department_id: Optional[UUID] = None
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(None, max_length=1000)
 
 class CommentCreate(BaseModel):
-    content: str = Field(..., min_length=1)
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(..., min_length=1, max_length=5000)
     is_internal_only: bool = False
 
 class CommentResponse(BaseModel):
@@ -79,9 +85,11 @@ class AIAnalysisResult(BaseModel):
     confidence: float = Field(..., ge=0, le=1)
 
 class FeedbackCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     rating: int = Field(..., ge=1, le=5)
-    tags: Optional[List[str]] = None
-    feedback_text: Optional[str] = None
+    tags: Optional[List[str]] = Field(None, max_length=10)
+    feedback_text: Optional[str] = Field(None, max_length=2000)
 
 class FeedbackResponse(BaseModel):
     id: UUID
@@ -94,7 +102,9 @@ class FeedbackResponse(BaseModel):
         from_attributes = True
 
 class ResponseDraftRequest(BaseModel):
-    tone: Optional[str] = "Formal" # Formal, Empathetic, Direct
+    model_config = ConfigDict(extra="forbid")
+
+    tone: Literal["Formal", "Empathetic", "Direct"] = "Formal"
 
 class ResponseDraftResponse(BaseModel):
     draft: str

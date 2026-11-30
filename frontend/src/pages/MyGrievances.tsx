@@ -177,11 +177,10 @@ const MyGrievances: React.FC = () => {
                 key={tab.key}
                 type="button"
                 onClick={() => handleStatusFilter(tab.key)}
-                className={`px-3.5 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 -mb-px ${
-                  active
-                    ? 'border-student text-student'
-                    : 'border-transparent text-muted hover:text-ink'
-                }`}
+                className={`px-3.5 py-2 text-sm font-medium whitespace-nowrap border-b-2 transition-colors flex items-center gap-2 -mb-px ${active
+                  ? 'border-student text-student'
+                  : 'border-transparent text-muted hover:text-ink'
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span className="px-1.5 py-0.5 rounded-tag bg-subtle text-xs font-mono tabular-nums text-ink">
