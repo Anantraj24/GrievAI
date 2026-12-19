@@ -6,63 +6,63 @@ import { ToastProvider } from './context/ToastContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Auth & Error Pages (loaded eagerly for fast entry)
-import Login from './pages/Login';
-import Register from './pages/Register';
-import { NotFound, Unauthorized } from './pages/NotFound';
+import Login from './pages/auth/Login';
+import Register from './pages/auth/Register';
+import { NotFound, Unauthorized } from './pages/auth/NotFound';
 
 // Student Pages (lazy-loaded chunks)
-const StudentDashboard = lazy(() => import('./pages/StudentDashboard'));
-const SubmitGrievance = lazy(() => import('./pages/SubmitGrievance'));
-const SubmissionSuccess = lazy(() => import('./pages/SubmissionSuccess'));
-const MyGrievances = lazy(() => import('./pages/MyGrievances'));
-const GrievanceDetails = lazy(() => import('./pages/GrievanceDetails'));
-const RateExperience = lazy(() => import('./pages/RateExperience'));
-const StudentNotifications = lazy(() => import('./pages/StudentNotifications'));
-const StudentProfile = lazy(() => import('./pages/StudentProfile'));
+const StudentDashboard = lazy(() => import('./pages/student/StudentDashboard'));
+const SubmitGrievance = lazy(() => import('./pages/student/SubmitGrievance'));
+const SubmissionSuccess = lazy(() => import('./pages/student/SubmissionSuccess'));
+const MyGrievances = lazy(() => import('./pages/student/MyGrievances'));
+const GrievanceDetails = lazy(() => import('./pages/student/GrievanceDetails'));
+const RateExperience = lazy(() => import('./pages/student/RateExperience'));
+const StudentNotifications = lazy(() => import('./pages/student/StudentNotifications'));
+const StudentProfile = lazy(() => import('./pages/student/StudentProfile'));
 
 // Authority Pages (lazy-loaded chunks)
-const AuthorityDashboard = lazy(() => import('./pages/AuthorityDashboard'));
-const GrievanceQueue = lazy(() => import('./pages/GrievanceQueue'));
-const Workspace = lazy(() => import('./pages/Workspace'));
-const ResolutionWorkspace = lazy(() => import('./pages/ResolutionWorkspace'));
-const EscalationWorkspace = lazy(() => import('./pages/EscalationWorkspace'));
-const DuplicateReview = lazy(() => import('./pages/DuplicateReview'));
-const InformationRequest = lazy(() => import('./pages/InformationRequest'));
-const AuthorityAnalytics = lazy(() => import('./pages/AuthorityAnalytics'));
+const AuthorityDashboard = lazy(() => import('./pages/authority/AuthorityDashboard'));
+const GrievanceQueue = lazy(() => import('./pages/authority/GrievanceQueue'));
+const Workspace = lazy(() => import('./pages/authority/Workspace'));
+const ResolutionWorkspace = lazy(() => import('./pages/authority/ResolutionWorkspace'));
+const EscalationWorkspace = lazy(() => import('./pages/authority/EscalationWorkspace'));
+const DuplicateReview = lazy(() => import('./pages/authority/DuplicateReview'));
+const InformationRequest = lazy(() => import('./pages/authority/InformationRequest'));
+const AuthorityAnalytics = lazy(() => import('./pages/authority/AuthorityAnalytics'));
 const AuthorityNotifications = lazy(() =>
-  import('./pages/AuthorityNotifications').then((m) => ({ default: m.AuthorityNotifications }))
+  import('./pages/authority/AuthorityNotifications').then((m) => ({ default: m.AuthorityNotifications }))
 );
 const AuthoritySettings = lazy(() =>
-  import('./pages/AuthorityNotifications').then((m) => ({ default: m.AuthoritySettings }))
+  import('./pages/authority/AuthorityNotifications').then((m) => ({ default: m.AuthoritySettings }))
 );
 
 // Admin Pages (lazy-loaded chunks)
-const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
-const AdminAnalytics = lazy(() => import('./pages/AdminAnalytics'));
-const SystemInsights = lazy(() => import('./pages/SystemInsights'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminAnalytics = lazy(() => import('./pages/admin/AdminAnalytics'));
+const SystemInsights = lazy(() => import('./pages/admin/SystemInsights'));
 const InstitutionalIssues = lazy(() =>
-  import('./pages/InstitutionalIssues').then((m) => ({ default: m.InstitutionalIssues }))
+  import('./pages/admin/InstitutionalIssues').then((m) => ({ default: m.InstitutionalIssues }))
 );
 const InstitutionalIssueDetail = lazy(() =>
-  import('./pages/InstitutionalIssueDetail').then((m) => ({ default: m.InstitutionalIssueDetail }))
+  import('./pages/admin/InstitutionalIssueDetail').then((m) => ({ default: m.InstitutionalIssueDetail }))
 );
 const AdminUsers = lazy(() =>
-  import('./pages/AdminUsers').then((m) => ({ default: m.AdminUsers }))
+  import('./pages/admin/AdminUsers').then((m) => ({ default: m.AdminUsers }))
 );
 const AdminDepartments = lazy(() =>
-  import('./pages/AdminDepartments').then((m) => ({ default: m.AdminDepartments }))
+  import('./pages/admin/AdminDepartments').then((m) => ({ default: m.AdminDepartments }))
 );
 const AdminCategories = lazy(() =>
-  import('./pages/AdminCategories').then((m) => ({ default: m.AdminCategories }))
+  import('./pages/admin/AdminCategories').then((m) => ({ default: m.AdminCategories }))
 );
 const AdminSLA = lazy(() =>
-  import('./pages/AdminSLA').then((m) => ({ default: m.AdminSLA }))
+  import('./pages/admin/AdminSLA').then((m) => ({ default: m.AdminSLA }))
 );
 const AdminAuditLogs = lazy(() =>
-  import('./pages/AdminAuditLogs').then((m) => ({ default: m.AdminAuditLogs }))
+  import('./pages/admin/AdminAuditLogs').then((m) => ({ default: m.AdminAuditLogs }))
 );
 const AdminSettings = lazy(() =>
-  import('./pages/AdminAuditLogs').then((m) => ({ default: m.AdminSettings }))
+  import('./pages/admin/AdminAuditLogs').then((m) => ({ default: m.AdminSettings }))
 );
 
 const AuthLoadingScreen: React.FC<{ label?: string }> = ({ label = 'Loading workspace...' }) => (
