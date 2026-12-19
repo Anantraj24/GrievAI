@@ -31,7 +31,13 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
+    """Guard against accidental drop-all on user data."""
+    import os
+    if os.environ.get("ALLOW_DESTRUCTIVE_DOWNGRADE") != "1":
+        raise RuntimeError(
+            "Refusing destructive initial drop-all downgrade. "
+            "Set ALLOW_DESTRUCTIVE_DOWNGRADE=1 only on a disposable database."
+        )
     from app.models import Base
     bind = op.get_bind()
     Base.metadata.drop_all(bind=bind)

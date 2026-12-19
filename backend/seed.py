@@ -250,16 +250,20 @@ def seed():
         # 5. SLA Rules
         # -------------------------------------------------------------
         sla_data = [
-            {"priority": "CRITICAL", "hours": 12},
-            {"priority": "HIGH", "hours": 24},
-            {"priority": "MEDIUM", "hours": 48},
-            {"priority": "LOW", "hours": 120}
+            {"priority": "CRITICAL", "first_response_hours": 2, "hours": 12},
+            {"priority": "HIGH", "first_response_hours": 6, "hours": 24},
+            {"priority": "MEDIUM", "first_response_hours": 12, "hours": 48},
+            {"priority": "LOW", "first_response_hours": 24, "hours": 96},
         ]
 
         for sla in sla_data:
             rule = db.query(SLARule).filter(SLARule.priority == sla["priority"]).first()
             if not rule:
-                rule = SLARule(priority=sla["priority"], hours=sla["hours"])
+                rule = SLARule(
+                    priority=sla["priority"],
+                    first_response_hours=sla["first_response_hours"],
+                    hours=sla["hours"],
+                )
                 db.add(rule)
         db.commit()
         print("[OK] Seeded SLA Rules")

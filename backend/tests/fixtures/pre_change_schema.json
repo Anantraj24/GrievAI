@@ -1,0 +1,905 @@
+{
+  "categories": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "default_priority_policy",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "is_active",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "departments": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "description",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "is_active",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "institution_settings": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "key",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "value",
+      "type": "JSON",
+      "nullable": false
+    },
+    {
+      "name": "description",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "roles": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "permissions",
+      "type": "JSON",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "sla_rules": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "priority",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "hours",
+      "type": "INTEGER",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "escalation_rules": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "trigger_reason",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "escalate_to_role_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "is_active",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "institutional_issues": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "title",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "category_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "status",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "first_reported_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "last_reported_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "affected_locations",
+      "type": "JSON",
+      "nullable": true
+    },
+    {
+      "name": "related_grievance_count",
+      "type": "INTEGER",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "subcategories": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "category_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "users": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "email",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "password_hash",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "full_name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "role_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "department_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "is_active",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "avatar_url",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "audit_logs": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "actor_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "action",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "entity_type",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "entity_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "metadata_json",
+      "type": "JSON",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "grievances": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_code",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "student_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "title",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "description",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "language_detected",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "category_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "subcategory_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "location",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "incident_date",
+      "type": "DATETIME",
+      "nullable": true
+    },
+    {
+      "name": "status",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "priority",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "priority_reasons",
+      "type": "JSON",
+      "nullable": true
+    },
+    {
+      "name": "assigned_department_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "assigned_authority_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "sla_deadline",
+      "type": "DATETIME",
+      "nullable": true
+    },
+    {
+      "name": "is_anonymous",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "updated_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "revoked_tokens": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "jti",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "user_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "revoked_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "expires_at",
+      "type": "DATETIME",
+      "nullable": true
+    }
+  ],
+  "routing_rules": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "category_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "subcategory_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "department_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "priority",
+      "type": "INTEGER",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "ai_analyses": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "model_name",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "model_version",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "extracted_json",
+      "type": "JSON",
+      "nullable": false
+    },
+    {
+      "name": "predicted_category_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "predicted_subcategory_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "classification_confidence",
+      "type": "NUMERIC(4, 3)",
+      "nullable": true
+    },
+    {
+      "name": "priority_signals",
+      "type": "JSON",
+      "nullable": true
+    },
+    {
+      "name": "recommended_department_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "status",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "error_message",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "comments": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "author_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "body",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "is_internal",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "escalations": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "escalated_from",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "escalated_to",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "trigger_reason",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "evidence": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "uploader_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "original_filename",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "mime_type",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "file_size_bytes",
+      "type": "BIGINT",
+      "nullable": false
+    },
+    {
+      "name": "storage_key",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "checksum_sha256",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "is_resolution_evidence",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "feedback": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "student_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "satisfaction_rating",
+      "type": "SMALLINT",
+      "nullable": false
+    },
+    {
+      "name": "comment",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "grievance_assignments": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "assigned_to",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "assigned_by",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "assigned_at",
+      "type": "DATETIME",
+      "nullable": false
+    },
+    {
+      "name": "unassigned_at",
+      "type": "DATETIME",
+      "nullable": true
+    },
+    {
+      "name": "reason",
+      "type": "TEXT",
+      "nullable": true
+    }
+  ],
+  "grievance_embeddings": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "embedding",
+      "type": "JSON",
+      "nullable": false
+    },
+    {
+      "name": "embedding_model",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "grievance_relations": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id_a",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id_b",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "similarity_score",
+      "type": "NUMERIC(4, 3)",
+      "nullable": false
+    },
+    {
+      "name": "relation_type",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "confirmed_by",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "confirmed_at",
+      "type": "DATETIME",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "institutional_issue_members": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "issue_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "added_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "notifications": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "user_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": true
+    },
+    {
+      "name": "event_type",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "message",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "is_read",
+      "type": "BOOLEAN",
+      "nullable": false
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ],
+  "status_history": [
+    {
+      "name": "id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "grievance_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "actor_id",
+      "type": "CHAR(32)",
+      "nullable": false
+    },
+    {
+      "name": "previous_status",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "new_status",
+      "type": "TEXT",
+      "nullable": false
+    },
+    {
+      "name": "reason",
+      "type": "TEXT",
+      "nullable": true
+    },
+    {
+      "name": "created_at",
+      "type": "DATETIME",
+      "nullable": false
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
 } from './mockData';
 import { AuditService } from './auditService';
 import { api } from '../api/api';
+import { mapApiUserToUser } from '../utils/userMapper';
 
 function generateTemporaryPassword(): string {
   const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%^&*';
@@ -30,17 +31,9 @@ export class AdminService {
     try {
       const res = await api.get('/admin/users');
       if (Array.isArray(res.data)) {
-        const liveUsers: User[] = res.data.map((u: any) => ({
-          id: u.id,
-          name: u.full_name,
-          email: u.email,
-          role: (u.role?.toLowerCase() as UserRole) || 'student',
-          department: u.department || 'General',
-          avatar: u.avatar_url || '',
-          status: u.is_active ? 'active' : 'suspended',
-          isActive: u.is_active,
-          joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        }));
+        const liveUsers: User[] = res.data.map((u) =>
+          mapApiUserToUser(u, { fallbackDepartment: 'General' })
+        );
         storage.set('grievai_users', liveUsers);
         return liveUsers;
       }
@@ -54,18 +47,7 @@ export class AdminService {
     try {
       const res = await api.put(`/admin/users/${userId}`, { is_active: isActive });
       if (res.data) {
-        const u = res.data;
-        const mapped: User = {
-          id: u.id,
-          name: u.full_name,
-          email: u.email,
-          role: (u.role?.toLowerCase() as UserRole) || 'student',
-          department: u.department || 'General',
-          avatar: u.avatar_url || '',
-          status: u.is_active ? 'active' : 'suspended',
-          isActive: u.is_active,
-          joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        };
+        const mapped = mapApiUserToUser(res.data, { fallbackDepartment: 'General' });
         this.saveUser(mapped);
         return mapped;
       }
@@ -131,17 +113,15 @@ export class AdminService {
     try {
       const res = await api.get('/admin/sla-rules');
       if (Array.isArray(res.data) && res.data.length > 0) {
-        const current = this.getSLAPolicies();
         const mapped: SLAPolicy[] = res.data.map((r: any) => {
           const priorityLevel = (r.priority || 'MEDIUM') as PriorityLevel;
-          const existing = current.find((p) => (p.priorityLevel || p.priority) === priorityLevel);
           return {
             id: r.id || `sla_${priorityLevel.toLowerCase()}`,
             priority: priorityLevel,
             priorityLevel,
-            firstResponseHours: Math.max(1, Math.round((r.hours || 24) / 4)),
-            resolutionHours: r.hours || 24,
-            autoEscalateOnBreach: existing?.autoEscalateOnBreach ?? priorityLevel !== 'LOW',
+            firstResponseHours: Number(r.first_response_hours ?? 24),
+            resolutionHours: Number(r.hours ?? 48),
+            autoEscalateOnBreach: r.auto_escalate_on_breach !== undefined ? Boolean(r.auto_escalate_on_breach) : true,
           };
         });
         storage.set('grievai_sla_policies', mapped);
@@ -168,18 +148,10 @@ export class AdminService {
         password: userData.password || generateTemporaryPassword(),
       });
       if (res.data) {
-        const u = res.data;
-        const liveUser: User = {
-          id: u.id,
-          name: u.full_name,
-          email: u.email,
-          role: (u.role?.toLowerCase() as UserRole) || userData.role,
-          department: u.department || userData.department || 'General',
-          avatar: u.avatar_url || '',
-          status: u.is_active ? 'active' : 'suspended',
-          isActive: u.is_active,
-          joinedDate: u.created_at ? u.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        };
+        const liveUser = mapApiUserToUser(res.data, {
+          fallbackRole: userData.role,
+          fallbackDepartment: userData.department || 'General',
+        });
         const current = this.getUsers();
         storage.set('grievai_users', [liveUser, ...current.filter((x) => x.id !== liveUser.id)]);
         return liveUser;
@@ -249,9 +221,17 @@ export class AdminService {
     return null;
   }
 
-  public static async updateSLARuleAsync(priority: string, hours: number): Promise<boolean> {
+  public static async updateSLARuleAsync(
+    priority: string,
+    hours: number,
+    firstResponseHours?: number,
+    autoEscalateOnBreach?: boolean
+  ): Promise<boolean> {
     try {
-      await api.put(`/admin/sla-rules/${priority.toUpperCase()}`, { hours });
+      const body: Record<string, unknown> = { hours };
+      if (firstResponseHours !== undefined) body.first_response_hours = firstResponseHours;
+      if (autoEscalateOnBreach !== undefined) body.auto_escalate_on_breach = autoEscalateOnBreach;
+      await api.put(`/admin/sla-rules/${priority.toUpperCase()}`, body);
       return true;
     } catch (err) {
       console.error('Failed to update SLA rule on backend:', err);

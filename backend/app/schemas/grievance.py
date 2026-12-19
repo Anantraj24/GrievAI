@@ -28,6 +28,18 @@ class AssignmentUpdate(BaseModel):
     department_id: Optional[UUID] = None
     notes: Optional[str] = Field(None, max_length=1000)
 
+
+class TriageCorrectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: Optional[UUID] = None
+    subcategory_id: Optional[UUID] = None
+    priority: Optional[Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]] = None
+    assigned_department_id: Optional[UUID] = None
+    assigned_to_user_id: Optional[UUID] = None
+    reason: str = Field(..., min_length=3, max_length=1000)
+    expected_revision: Optional[int] = Field(None, ge=1)
+
 class CommentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -83,6 +95,15 @@ class AIAnalysisResult(BaseModel):
     safety_signal: bool = False
     essential_service_signal: bool = False
     confidence: float = Field(..., ge=0, le=1)
+    provider: Optional[str] = None
+    model_name: Optional[str] = None
+    model_version: Optional[str] = None
+    fallback: bool = False
+    fallback_reason: Optional[str] = None
+    status: Optional[str] = None
+    stage: Optional[str] = None
+    scoring_breakdown: Optional[dict] = None
+    priority_reasons: Optional[List[str]] = None
 
 class FeedbackCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -138,6 +159,13 @@ class GrievanceResponse(GrievanceBase):
     assigned_department_name: Optional[str] = None
     assigned_authority_id: Optional[UUID] = None
     assigned_authority_name: Optional[str] = None
+    routing_decision: Optional[str] = None
+    routing_reason: Optional[str] = None
+    first_response_deadline: Optional[datetime] = None
+    first_responded_at: Optional[datetime] = None
+    resolved_at: Optional[datetime] = None
+    sla_policy_snapshot: Optional[dict] = None
+    sla_cycle: int = 1
     sla_deadline: Optional[datetime] = None
     sla_breached: bool = False
     ai_analysis: Optional[AIAnalysisResult] = None

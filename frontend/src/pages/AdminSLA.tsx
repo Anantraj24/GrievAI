@@ -16,9 +16,11 @@ export const AdminSLA: React.FC = () => {
   const [policies, setPolicies] = useState<SLAPolicy[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingPolicy, setEditingPolicy] = useState<SLAPolicy | null>(null);
+  const [editResponseHours, setEditResponseHours] = useState<number>(12);
   const [editHours, setEditHours] = useState<number>(24);
   const [saving, setSaving] = useState(false);
 
+  const responseHoursId = useId();
   const hoursId = useId();
 
   useEffect(() => {
@@ -35,38 +37,69 @@ export const AdminSLA: React.FC = () => {
     };
   }, []);
 
-  const handleToggleAutoEscalate = (policyId: string) => {
+  const handleToggleAutoEscalate = async (policyId: string) => {
+    const target = policies.find((p) => p.id === policyId);
+    if (!target) return;
+    const priorityKey = target.priorityLevel || target.priority || 'MEDIUM';
+    const nextValue = !target.autoEscalateOnBreach;
+    const ok = await AdminService.updateSLARuleAsync(
+      priorityKey,
+      target.resolutionHours,
+      target.firstResponseHours,
+      nextValue
+    );
+    if (!ok) {
+      toast.error(`Failed to update auto-escalation for ${priorityKey}.`);
+      return;
+    }
     const updated = policies.map((p) =>
-      p.id === policyId ? { ...p, autoEscalateOnBreach: !p.autoEscalateOnBreach } : p
+      p.id === policyId ? { ...p, autoEscalateOnBreach: nextValue } : p
     );
     setPolicies(updated);
-    AdminService.saveSLAPolicies(updated);
-    const target = updated.find((p) => p.id === policyId);
     toast.info(
-      `Auto-escalation ${target?.autoEscalateOnBreach ? 'enabled' : 'disabled'} for ${
-        target?.priorityLevel || target?.priority
-      }.`
+      `Auto-escalation ${nextValue ? 'enabled' : 'disabled'} for ${priorityKey}.`
     );
   };
 
   const openEditHours = (policy: SLAPolicy) => {
     setEditingPolicy(policy);
+    setEditResponseHours(policy.firstResponseHours);
     setEditHours(policy.resolutionHours);
   };
 
   const handleSaveHours = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPolicy) return;
+    if (editResponseHours > editHours) {
+      toast.error('First response window cannot exceed resolution window.');
+      return;
+    }
     const priorityKey = editingPolicy.priorityLevel || editingPolicy.priority || 'MEDIUM';
     setSaving(true);
     try {
-      await AdminService.updateSLARuleAsync(priorityKey, Number(editHours));
+      const ok = await AdminService.updateSLARuleAsync(
+        priorityKey,
+        Number(editHours),
+        Number(editResponseHours),
+        editingPolicy.autoEscalateOnBreach
+      );
+      if (!ok) {
+        toast.error(`Failed to save SLA policy for ${priorityKey}.`);
+        return;
+      }
       const updated = policies.map((p) =>
-        p.id === editingPolicy.id ? { ...p, resolutionHours: Number(editHours) } : p
+        p.id === editingPolicy.id
+          ? {
+              ...p,
+              firstResponseHours: Number(editResponseHours),
+              resolutionHours: Number(editHours),
+            }
+          : p
       );
       setPolicies(updated);
-      AdminService.saveSLAPolicies(updated);
-      toast.success(`Updated ${priorityKey} resolution SLA to ${editHours} hours.`);
+      toast.success(
+        `Updated ${priorityKey} SLA: ${editResponseHours}h response / ${editHours}h resolution.`
+      );
       setEditingPolicy(null);
     } finally {
       setSaving(false);
@@ -154,6 +187,19 @@ export const AdminSLA: React.FC = () => {
           maxWidth="sm"
         >
           <form onSubmit={handleSaveHours} className="flex flex-col gap-4">
+            <FormField id={responseHoursId} label="First response target (hours)" required>
+              <input
+                id={responseHoursId}
+                type="number"
+                min={1}
+                max={720}
+                required
+                value={editResponseHours}
+                onChange={(e) => setEditResponseHours(Number(e.target.value))}
+                className={`${inputBaseClass} font-mono tabular-nums`}
+              />
+            </FormField>
+
             <FormField id={hoursId} label="Resolution target (hours)" required>
               <input
                 id={hoursId}

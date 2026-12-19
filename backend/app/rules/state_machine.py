@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List
 from app.schemas.enums import GrievanceStatus, RoleEnum
 
 ALLOWED_TRANSITIONS: Dict[str, List[str]] = {

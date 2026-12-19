@@ -1,7 +1,6 @@
 import uuid
 from sqlalchemy import (
     Column,
-    String,
     Boolean,
     ForeignKey,
     Integer,
@@ -12,7 +11,6 @@ from sqlalchemy import (
     Text,
     JSON,
     Uuid,
-    text,
     CheckConstraint,
     UniqueConstraint,
     Index
@@ -142,8 +140,19 @@ class Grievance(Base):
     priority_reasons = Column(JSON_TYPE, nullable=True)
     assigned_department_id = Column(UUID_TYPE, ForeignKey('departments.id', ondelete='RESTRICT'), nullable=True, index=True)
     assigned_authority_id = Column(UUID_TYPE, ForeignKey('users.id', ondelete='RESTRICT'), nullable=True, index=True)
+    routing_decision = Column(Text, nullable=True)
+    routing_reason = Column(Text, nullable=True)
+    first_response_deadline = Column(DateTime(timezone=True), nullable=True, index=True)
+    first_responded_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    reopened_at = Column(DateTime(timezone=True), nullable=True)
+    sla_policy_snapshot = Column(JSON_TYPE, nullable=True)
+    sla_cycle = Column(Integer, default=1, nullable=False)
     sla_deadline = Column(DateTime(timezone=True), nullable=True, index=True)
     is_anonymous = Column(Boolean, default=False, nullable=False)
+    input_revision = Column(Integer, default=1, nullable=False)
+    human_reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    human_reviewed_by = Column(UUID_TYPE, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False, index=True)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -246,6 +255,13 @@ class AIAnalysis(Base):
     grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), nullable=False, index=True)
     model_name = Column(Text, nullable=False)
     model_version = Column(Text, nullable=True)
+    provider = Column(Text, nullable=True)
+    fallback_reason = Column(Text, nullable=True)
+    input_revision = Column(Integer, nullable=True)
+    scoring_breakdown = Column(JSON_TYPE, nullable=True)
+    stage = Column(Text, nullable=True)
+    reviewer_id = Column(UUID_TYPE, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
     extracted_json = Column(JSON_TYPE, nullable=False)
     predicted_category_id = Column(UUID_TYPE, ForeignKey('categories.id', ondelete='RESTRICT'), nullable=True)
     predicted_subcategory_id = Column(UUID_TYPE, ForeignKey('subcategories.id', ondelete='RESTRICT'), nullable=True)
@@ -273,6 +289,7 @@ class GrievanceEmbedding(Base):
     grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), unique=True, nullable=False)
     embedding = Column(VECTOR_TYPE, nullable=False)
     embedding_model = Column(Text, nullable=False)
+    input_revision = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
     grievance = relationship('Grievance', back_populates='embedding')
@@ -285,7 +302,12 @@ class GrievanceRelation(Base):
     grievance_id_a = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), nullable=False, index=True)
     grievance_id_b = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), nullable=False, index=True)
     similarity_score = Column(Numeric(4, 3), nullable=False)
-    relation_type = Column(Text, nullable=False) # DUPLICATE / RELATED / UNRELATED
+    relation_type = Column(Text, nullable=False) # POTENTIAL_DUPLICATE / DUPLICATE / RELATED / UNRELATED
+    review_state = Column(Text, nullable=False, default='PROPOSED') # PROPOSED / CONFIRMED / REJECTED
+    primary_grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='SET NULL'), nullable=True)
+    review_reason = Column(Text, nullable=True)
+    policy_version = Column(Text, nullable=True)
+    context_summary = Column(JSON_TYPE, nullable=True)
     confirmed_by = Column(UUID_TYPE, ForeignKey('users.id', ondelete='RESTRICT'), nullable=True)
     confirmed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
@@ -311,6 +333,12 @@ class InstitutionalIssue(Base):
     last_reported_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     affected_locations = Column(JSON_TYPE, nullable=True)
     related_grievance_count = Column(Integer, default=0, nullable=False)
+    distinct_reporters_count = Column(Integer, default=0, nullable=False)
+    cluster_key = Column(Text, nullable=True, index=True)
+    is_reviewed = Column(Boolean, default=False, nullable=False)
+    needs_review_flag = Column(Boolean, default=False, nullable=False)
+    policy_version = Column(Text, nullable=True)
+    parameters_json = Column(JSON_TYPE, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -346,6 +374,8 @@ class Notification(Base):
     grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), nullable=True, index=True)
     event_type = Column(Text, nullable=False)
     message = Column(Text, nullable=False)
+    dedupe_key = Column(Text, nullable=True, unique=True)
+    delivery_status = Column(Text, nullable=False, default='DELIVERED')
     is_read = Column(Boolean, default=False, nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
@@ -409,6 +439,27 @@ class AuditLog(Base):
 # 6. Policy & Automation Configuration
 # ----------------------------------------------------------------------
 
+class WorkerRun(Base):
+    __tablename__ = 'worker_runs'
+
+    id = Column(UUID_TYPE, primary_key=True, default=uuid.uuid4)
+    job_name = Column(Text, nullable=False, index=True)
+    status = Column(Text, nullable=False)  # RUNNING / SUCCESS / FAILED / SKIPPED_LOCKED
+    started_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False, index=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    summary_json = Column(JSON_TYPE, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+
+class SystemSetting(Base):
+    __tablename__ = 'system_settings'
+
+    key = Column(Text, primary_key=True)
+    value_json = Column(JSON_TYPE, nullable=False)
+    updated_by = Column(UUID_TYPE, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = Column(DateTime(timezone=True), default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
 class RoutingRule(Base):
     __tablename__ = 'routing_rules'
     
@@ -429,8 +480,47 @@ class SLARule(Base):
     
     id = Column(UUID_TYPE, primary_key=True, default=uuid.uuid4)
     priority = Column(Text, unique=True, nullable=False, index=True) # LOW/MEDIUM/HIGH/CRITICAL
+    first_response_hours = Column(Integer, nullable=False, default=24)
     hours = Column(Integer, nullable=False)
+    auto_escalate_on_breach = Column(Boolean, nullable=False, default=True)
+    policy_version = Column(Text, nullable=False, default='sla-v1.0')
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+
+
+class DepartmentSLAPolicy(Base):
+    __tablename__ = 'department_sla_policies'
+
+    id = Column(UUID_TYPE, primary_key=True, default=uuid.uuid4)
+    department_id = Column(UUID_TYPE, ForeignKey('departments.id', ondelete='CASCADE'), nullable=False, index=True)
+    priority = Column(Text, nullable=False)
+    first_response_hours = Column(Integer, nullable=False)
+    resolution_hours = Column(Integer, nullable=False)
+    auto_escalate_on_breach = Column(Boolean, nullable=False, default=True)
+    policy_version = Column(Text, nullable=False, default='sla-v1.0')
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint('department_id', 'priority', name='uq_dept_sla_priority'),
+    )
+
+
+class SLABreach(Base):
+    __tablename__ = 'sla_breaches'
+
+    id = Column(UUID_TYPE, primary_key=True, default=uuid.uuid4)
+    grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), nullable=False, index=True)
+    clock_kind = Column(Text, nullable=False)  # FIRST_RESPONSE / RESOLUTION
+    lifecycle_cycle = Column(Integer, nullable=False, default=1)
+    deadline_at = Column(DateTime(timezone=True), nullable=False)
+    detected_at = Column(DateTime(timezone=True), nullable=False)
+    policy_version = Column(Text, nullable=True)
+    auto_escalated = Column(Boolean, nullable=False, default=False)
+    handoff_status = Column(Text, nullable=False)  # ESCALATED / ACTION_REQUIRED / DISABLED
+    notes = Column(Text, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint('grievance_id', 'clock_kind', 'lifecycle_cycle', name='uq_sla_breach_clock_cycle'),
+    )
 
 
 class EscalationRule(Base):

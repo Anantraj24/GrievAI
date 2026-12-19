@@ -83,6 +83,63 @@ def _resolve_safe_storage_path(storage_key: str) -> str:
     return resolved
 
 
+def _validate_upload_metadata(file: UploadFile) -> tuple[str, str]:
+    """Validate declared MIME type, filename safety, and extension consistency."""
+    content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
+    if content_type not in ALLOWED_MIME_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{content_type}'. Allowed types: PDF, PNG, JPG, WEBP, DOC, DOCX.",
+        )
+
+    raw_name = os.path.basename(file.filename or "evidence.bin").replace("\x00", "").strip()
+    if not raw_name:
+        raw_name = f"evidence{ALLOWED_MIME_TYPES[content_type]}"
+    raw_name = raw_name[:255]
+    lowered_name = raw_name.lower()
+
+    for dangerous in DANGEROUS_EXTENSIONS:
+        if dangerous in lowered_name:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Executable or script attachments are strictly prohibited.",
+            )
+
+    _, file_ext = os.path.splitext(lowered_name)
+    if file_ext not in ALLOWED_EXTENSIONS_BY_MIME[content_type]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File extension does not match declared MIME type.",
+        )
+
+    return content_type, raw_name
+
+
+async def _read_bounded_upload(file: UploadFile) -> bytes:
+    """Stream upload in bounded chunks to prevent memory exhaustion DoS."""
+    chunks = []
+    file_size = 0
+    while True:
+        chunk = await file.read(UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        file_size += len(chunk)
+        if file_size > MAX_FILE_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"File exceeds maximum allowed size of 10 MB ({file_size / (1024 * 1024):.1f} MB).",
+            )
+        chunks.append(chunk)
+
+    content = b"".join(chunks)
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty.",
+        )
+    return content
+
+
 @router.post(
     "/grievances/{id}/evidence",
     response_model=EvidenceResponse,
@@ -110,56 +167,9 @@ async def upload_evidence(
         student_detail="Unauthorized to attach files to this grievance.",
     )
 
-    # Validate declared MIME type
-    content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
-    if content_type not in ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type '{content_type}'. Allowed types: PDF, PNG, JPG, WEBP, DOC, DOCX.",
-        )
-
-    # Check filename for dangerous extensions / SVG / HTML / double extensions
-    raw_name = os.path.basename(file.filename or "evidence.bin").replace("\x00", "").strip()
-    if not raw_name:
-        raw_name = f"evidence{ALLOWED_MIME_TYPES[content_type]}"
-    raw_name = raw_name[:255]
-    lowered_name = raw_name.lower()
-
-    for dangerous in DANGEROUS_EXTENSIONS:
-        if dangerous in lowered_name:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Executable or script attachments are strictly prohibited.",
-            )
-
-    _, file_ext = os.path.splitext(lowered_name)
-    if file_ext not in ALLOWED_EXTENSIONS_BY_MIME[content_type]:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="File extension does not match declared MIME type.",
-        )
-
-    # Stream upload in bounded chunks to prevent memory exhaustion DoS
-    chunks = []
-    file_size = 0
-    while True:
-        chunk = await file.read(UPLOAD_CHUNK_BYTES)
-        if not chunk:
-            break
-        file_size += len(chunk)
-        if file_size > MAX_FILE_SIZE_BYTES:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"File exceeds maximum allowed size of 10 MB ({file_size / (1024 * 1024):.1f} MB).",
-            )
-        chunks.append(chunk)
-
-    content = b"".join(chunks)
-    if not content:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Uploaded file is empty.",
-        )
+    content_type, raw_name = _validate_upload_metadata(file)
+    content = await _read_bounded_upload(file)
+    file_size = len(content)
 
     if not _matches_magic_bytes(content_type, content):
         raise HTTPException(

@@ -70,12 +70,12 @@ def clean_and_seed_db():
         db.add(subcat)
         db.flush()
 
-        # Seed standard SLA rules
+        # Seed Figure 16 SLA rules (first response + resolution hours)
         db.add_all([
-            SLARule(priority="CRITICAL", hours=12),
-            SLARule(priority="HIGH", hours=24),
-            SLARule(priority="MEDIUM", hours=48),
-            SLARule(priority="LOW", hours=120)
+            SLARule(priority="CRITICAL", first_response_hours=2, hours=12),
+            SLARule(priority="HIGH", first_response_hours=6, hours=24),
+            SLARule(priority="MEDIUM", first_response_hours=12, hours=48),
+            SLARule(priority="LOW", first_response_hours=24, hours=96),
         ])
         db.flush()
 
@@ -129,8 +129,10 @@ def client():
     return TestClient(app)
 
 @pytest.fixture(autouse=True)
-def mock_background_ai_tasks(monkeypatch):
+def mock_background_ai_tasks(request, monkeypatch):
     """Mocks background task to avoid real network timeouts during unit tests."""
+    if request.node.get_closest_marker("real_ai_task"):
+        return
     def noop_sync(grievance_id):
         pass
     monkeypatch.setattr("app.api.grievances.process_grievance_ai_sync", noop_sync, raising=False)

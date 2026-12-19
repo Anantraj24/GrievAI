@@ -59,6 +59,20 @@ export interface AIAnalysisResult {
   severitySignals: string[];
   suggestedAction: string;
   analyzedAt: string;
+  provider?: string;
+  modelName?: string;
+  fallback?: boolean;
+  fallbackReason?: string | null;
+  aiStatus?: string;
+  stage?: string;
+  priorityReasons?: string[];
+  scoringBreakdown?: {
+    p_score?: number;
+    p_prime?: number;
+    weighted_contributions?: Record<string, number>;
+    override_source?: string | null;
+    policy_version?: string;
+  } | null;
 }
 
 export interface Attachment {

@@ -20,10 +20,9 @@ async def test_ollama_client_offline_fallback():
     assert res["fallback"] is True
     assert "Hostel room water problem" in res["issue_summary"]
 
-    # 2. Embedding fallback
+    # 2. Embedding unavailable fallback returns None (never zero vector)
     emb = await offline_client.generate_embedding("Sample text")
-    assert len(emb) == 1024
-    assert all(x == 0.0 for x in emb)
+    assert emb is None
 
     # 3. Draft response fallback
     draft = await offline_client.draft_response("Hostel water problem", "Plumber dispatched")
@@ -31,16 +30,33 @@ async def test_ollama_client_offline_fallback():
     assert "Thank you" in draft
 
 def test_cosine_similarity_math():
+    import math
+    from app.ai.embeddings import validate_bge_m3_embedding
+
     v1 = [1.0, 0.0, 0.0]
     v2 = [1.0, 0.0, 0.0]
-    assert cosine_similarity(v1, v2) == 1.0
+    assert cosine_similarity(v1, v2) == pytest.approx(1.0)
 
     v3 = [0.0, 1.0, 0.0]
-    assert cosine_similarity(v1, v3) == 0.0
+    assert cosine_similarity(v1, v3) == pytest.approx(0.0)
+
+    v_opp = [-1.0, 0.0, 0.0]
+    assert cosine_similarity(v1, v_opp) == pytest.approx(-1.0)
 
     v4 = [1.0, 1.0, 0.0]
     sim = cosine_similarity(v1, v4)
     assert 0.70 < sim < 0.72
+
+    # Invalid / missing / mismatched / non-finite / zero-norm vectors yield None
+    assert cosine_similarity(None, v1) is None
+    assert cosine_similarity([1.0, 0.0], v1) is None
+    assert cosine_similarity([0.0, 0.0, 0.0], v1) is None
+    assert cosine_similarity([math.nan, 0.0, 0.0], v1) is None
+    assert cosine_similarity([math.inf, 0.0, 0.0], v1) is None
+
+    assert validate_bge_m3_embedding([0.0] * 1024) is None
+    assert validate_bge_m3_embedding([1.0] * 512) is None
+    assert validate_bge_m3_embedding([1.0] * 1024) is not None
 
 def test_get_ai_analysis_api(client, db_session):
     student_token = get_auth_token(client, "student1@example.com")
@@ -84,16 +100,22 @@ def test_related_grievance_semantic_search(client, db_session):
     student_token = get_auth_token(client, "student1@example.com")
     student_headers = {"Authorization": f"Bearer {student_token}"}
 
-    # 1. Create Grievance A & B
+    # 1. Create Grievance A & B with compatible category & location
+    from app.models import Category
+    cat = db_session.query(Category).first()
     res_a = client.post("/api/v1/grievances", json={
         "title": "Water leak room 101",
-        "description": "Water leaking continuously in room 101"
+        "description": "Water leaking continuously in room 101",
+        "location": "Hostel Block A, Room 101",
+        "category_id": str(cat.id),
     }, headers=student_headers)
     id_a = res_a.json()["id"]
 
     res_b = client.post("/api/v1/grievances", json={
         "title": "Water leak room 102",
-        "description": "Water leaking in adjacent room 102"
+        "description": "Water leaking in adjacent room 102",
+        "location": "Hostel Block A, Room 101",
+        "category_id": str(cat.id),
     }, headers=student_headers)
     id_b = res_b.json()["id"]
 

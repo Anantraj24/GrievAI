@@ -111,18 +111,7 @@ def register_user(
     db.commit()
     db.refresh(user)
 
-    return UserResponse(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=student_role.name,
-        role_id=student_role.id,
-        department=None,
-        department_id=None,
-        avatar_url=user.avatar_url,
-        is_active=user.is_active,
-        created_at=user.created_at,
-    )
+    return deps.build_user_response(user)
 
 
 @router.post(
@@ -170,18 +159,7 @@ def read_users_me(
     Fetch the profile of the currently logged-in user.
     """
     response.headers["Cache-Control"] = "no-store"
-    return UserResponse(
-        id=current_user.id,
-        email=current_user.email,
-        full_name=current_user.full_name,
-        role=current_user.role.name if current_user.role else None,
-        role_id=current_user.role_id,
-        department=current_user.department.name if current_user.department else None,
-        department_id=current_user.department_id,
-        avatar_url=current_user.avatar_url,
-        is_active=current_user.is_active,
-        created_at=current_user.created_at,
-    )
+    return deps.build_user_response(current_user)
 
 
 @router.post("/logout")

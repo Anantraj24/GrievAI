@@ -3,6 +3,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { User, UserRole } from '../types';
 import { api } from '../api/api';
 import { storage } from '../services/storage';
+import { mapApiUserToUser } from '../utils/userMapper';
 
 const IS_DEMO_ENABLED =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
@@ -36,6 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('access_token');
     storage.remove('grievai_current_user');
     storage.remove('grievai_current_role');
+    storage.remove('grievai_grievances');
+    storage.remove('grievai_sla_policies');
+    storage.remove('grievai_audit_logs');
+    storage.remove('grievai_institutional_issues');
     setIsAuthenticated(false);
     setUser(null);
     setUserRole(null);
@@ -48,21 +53,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try {
         const res = await api.get('/auth/me');
-        const data = res.data;
-        const mappedRole: UserRole = (data.role?.toLowerCase() as UserRole) || 'student';
-
-        const fetchedUser: User = {
-          id: data.id,
-          name: data.full_name || data.email?.split('@')[0] || 'User',
-          email: data.email,
-          role: mappedRole,
-          department: data.department || undefined,
-          studentId: data.student_id || undefined,
-          avatar: data.avatar_url || '',
-          status: data.is_active ? 'active' : 'suspended',
-          isActive: data.is_active,
-          joinedDate: data.created_at ? data.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        };
+        const fetchedUser = mapApiUserToUser(res.data, { nameFallbackFromEmail: true });
+        const mappedRole = fetchedUser.role;
 
         storage.set('grievai_current_user', fetchedUser);
         storage.set('grievai_current_role', mappedRole);

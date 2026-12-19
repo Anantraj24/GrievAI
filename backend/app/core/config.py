@@ -1,5 +1,4 @@
 import ipaddress
-import os
 from typing import List, Union, Optional
 from urllib.parse import urlparse
 from pydantic_settings import BaseSettings, SettingsConfigDict

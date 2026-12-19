@@ -1,0 +1,341 @@
+{
+  "dataset_version": "synthetic-eval-v1.0",
+  "provenance": "Synthetic demonstration dataset (not manually verified production labels)",
+  "code_revision": "3d5b75a",
+  "generated_at": "2026-12-19T09:19:18.934110+00:00",
+  "experiments": {
+    "experiment_1": {
+      "policy_version": "priority-v1.0",
+      "sample_count": 10,
+      "priority_rule_baseline": {
+        "total": 10,
+        "correct": 10,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "macro_f1_classes_count": 3,
+        "per_class": {
+          "LOW": {
+            "support": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+            "precision": null,
+            "recall": null,
+            "f1": null
+          },
+          "MEDIUM": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "HIGH": {
+            "support": 6,
+            "tp": 6,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "CRITICAL": {
+            "support": 2,
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 2,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 6,
+            "CRITICAL": 0
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 2
+          }
+        }
+      },
+      "safety_signal_baseline": {
+        "tp": 2,
+        "tn": 8,
+        "fp": 0,
+        "fn": 0,
+        "support_pos": 2,
+        "support_neg": 8,
+        "accuracy": 1.0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "fpr": 0.0,
+        "fnr": 0.0
+      },
+      "mean_latency_ms": 0.008,
+      "llm_nlu": {
+        "status": "UNAVAILABLE",
+        "reason": "live_llm not requested"
+      },
+      "predictions": [
+        {
+          "case_id": "EVAL-01",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'no water'."
+          ],
+          "latency_ms": 0.018
+        },
+        {
+          "case_id": "EVAL-02",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'water outage'."
+          ],
+          "latency_ms": 0.011
+        },
+        {
+          "case_id": "EVAL-03",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'water outage'."
+          ],
+          "latency_ms": 0.007
+        },
+        {
+          "case_id": "EVAL-04",
+          "expected_priority": "CRITICAL",
+          "predicted_priority": "CRITICAL",
+          "expected_safety": true,
+          "predicted_safety": true,
+          "reasons": [
+            "Contains critical safety-related keyword: 'ragging'."
+          ],
+          "latency_ms": 0.002
+        },
+        {
+          "case_id": "EVAL-05",
+          "expected_priority": "CRITICAL",
+          "predicted_priority": "CRITICAL",
+          "expected_safety": true,
+          "predicted_safety": true,
+          "reasons": [
+            "Contains critical safety-related keyword: 'gas leak'."
+          ],
+          "latency_ms": 0.003
+        },
+        {
+          "case_id": "EVAL-06",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'wifi outage'."
+          ],
+          "latency_ms": 0.007
+        },
+        {
+          "case_id": "EVAL-07",
+          "expected_priority": "MEDIUM",
+          "predicted_priority": "MEDIUM",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Standard grievance policy triage."
+          ],
+          "latency_ms": 0.011
+        },
+        {
+          "case_id": "EVAL-08",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'exam'."
+          ],
+          "latency_ms": 0.005
+        },
+        {
+          "case_id": "EVAL-09",
+          "expected_priority": "HIGH",
+          "predicted_priority": "HIGH",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Urgent operational keyword identified: 'fee penalty'."
+          ],
+          "latency_ms": 0.005
+        },
+        {
+          "case_id": "EVAL-10",
+          "expected_priority": "MEDIUM",
+          "predicted_priority": "MEDIUM",
+          "expected_safety": false,
+          "predicted_safety": false,
+          "reasons": [
+            "Standard maintenance infrastructure keyword matched: 'door lock'."
+          ],
+          "latency_ms": 0.008
+        }
+      ]
+    },
+    "experiment_2": {
+      "policy_version": "tfidf-dbscan-v1.0",
+      "parameters": {
+        "ngram_range": [
+          3,
+          5
+        ],
+        "eps": 0.35,
+        "min_samples": 3,
+        "metric": "cosine"
+      },
+      "sample_count": 10,
+      "labels": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "pairwise_metrics": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "tn": 42,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "latency_ms": 23.446,
+      "bge_m3_retrieval": {
+        "status": "UNAVAILABLE",
+        "reason": "live_llm not requested"
+      }
+    },
+    "experiment_3": {
+      "metrics": {
+        "eligible": 10,
+        "routing_accuracy_percent": 50.0,
+        "automated_coverage_percent": 50.0,
+        "human_review_rate_percent": 50.0,
+        "automatic_count": 5,
+        "reviewed_count": 5,
+        "unresolved_count": 0,
+        "incorrect_count": 0
+      },
+      "predictions": [
+        {
+          "case_id": "EVAL-01",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": null,
+          "decision_path": "ambiguous",
+          "mode": "REVIEW"
+        },
+        {
+          "case_id": "EVAL-02",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": null,
+          "decision_path": "ambiguous",
+          "mode": "REVIEW"
+        },
+        {
+          "case_id": "EVAL-03",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": null,
+          "decision_path": "ambiguous",
+          "mode": "REVIEW"
+        },
+        {
+          "case_id": "EVAL-04",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": "Estate & Campus Facilities",
+          "decision_path": "keyword_match",
+          "mode": "AUTOMATIC"
+        },
+        {
+          "case_id": "EVAL-05",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": "Estate & Campus Facilities",
+          "decision_path": "keyword_match",
+          "mode": "AUTOMATIC"
+        },
+        {
+          "case_id": "EVAL-06",
+          "expected_department": "IT & Digital Services",
+          "predicted_department": "IT & Digital Services",
+          "decision_path": "keyword_match",
+          "mode": "AUTOMATIC"
+        },
+        {
+          "case_id": "EVAL-07",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": null,
+          "decision_path": "ambiguous",
+          "mode": "REVIEW"
+        },
+        {
+          "case_id": "EVAL-08",
+          "expected_department": "Academic Affairs",
+          "predicted_department": "Academic Affairs",
+          "decision_path": "keyword_match",
+          "mode": "AUTOMATIC"
+        },
+        {
+          "case_id": "EVAL-09",
+          "expected_department": "Finance & Accounts",
+          "predicted_department": "Finance & Accounts",
+          "decision_path": "keyword_match",
+          "mode": "AUTOMATIC"
+        },
+        {
+          "case_id": "EVAL-10",
+          "expected_department": "Estate & Campus Facilities",
+          "predicted_department": null,
+          "decision_path": "ambiguous",
+          "mode": "REVIEW"
+        }
+      ]
+    },
+    "experiment_4": {
+      "status": "UNAVAILABLE",
+      "reason": "No blinded human ratings available"
+    }
+  }
+}

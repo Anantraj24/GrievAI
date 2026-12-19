@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime
 import threading
 from typing import List, Optional
 import uuid
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import settings
 from app.core.database import get_db
-from app.schemas.auth import TokenPayload
+from app.schemas.auth import TokenPayload, UserResponse
 from app.schemas.enums import RoleEnum
 from app.models import Grievance, RevokedToken, User
 
@@ -115,13 +115,34 @@ def require_role(allowed_roles: List[str]):
     return role_checker
 
 
+def get_user_role(user: User, default: str = "student") -> str:
+    """Return normalized lowercase role name for a user."""
+    return user.role.name.lower() if user.role else default
+
+
+def build_user_response(user: User) -> UserResponse:
+    """Map a SQLAlchemy User ORM instance to a UserResponse schema."""
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role.name if user.role else None,
+        role_id=user.role_id,
+        department=user.department.name if user.department else None,
+        department_id=user.department_id,
+        avatar_url=user.avatar_url,
+        is_active=user.is_active,
+        created_at=user.created_at,
+    )
+
+
 def assert_grievance_access(
     grievance: Grievance,
     current_user: User,
     student_detail: str = "You are not authorized to access this grievance.",
 ) -> None:
     """Enforce object-level student ownership and authority department scoping (IDOR/BOLA)."""
-    role = current_user.role.name.lower() if current_user.role else "student"
+    role = get_user_role(current_user)
     if role == RoleEnum.ADMIN.value:
         return
     if role == RoleEnum.STUDENT.value:

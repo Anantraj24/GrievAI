@@ -3,11 +3,12 @@ set -e
 
 echo "=== Starting GrievAI Production Backend ==="
 
-# Run pending database migrations
+# Run pending database migrations (single pre-worker step; abort startup on failure)
 echo "Running database schema migrations via Alembic..."
-alembic upgrade head || {
-    echo "Warning: Alembic migration reported an error or already up to date. Continuing..."
-}
+if ! alembic upgrade head; then
+    echo "FATAL: Alembic migration failed. Refusing to start API server." >&2
+    exit 1
+fi
 
 # Determine port (default to 8000 if not set by host provider)
 PORT="${PORT:-8000}"

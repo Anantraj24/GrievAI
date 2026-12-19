@@ -47,11 +47,61 @@ export const AIInsightCard: React.FC<AIInsightCardProps> = ({
         )}
       </div>
 
+      {/* Pending / Unavailable Notice */}
+      {(analysis.aiStatus === 'PENDING' || analysis.fallback) && (
+        <div className="bg-canvas border border-line rounded-control p-3 text-xs text-muted flex items-center justify-between gap-2">
+          <span>
+            {analysis.aiStatus === 'PENDING'
+              ? 'AI triage is pending in the background.'
+              : `AI model unavailable (${analysis.fallbackReason || 'fallback active'}); deterministic rules applied.`}
+          </span>
+          {analysis.provider && (
+            <span className="font-mono text-ink/70">source: {analysis.provider}</span>
+          )}
+        </div>
+      )}
+
       {/* Summary */}
       <div className="bg-subtle/60 border border-line rounded-control p-3.5">
-        <p className="text-xs font-medium text-muted mb-1">Summary</p>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <p className="text-xs font-medium text-muted">Summary</p>
+          {analysis.provider && analysis.aiStatus !== 'PENDING' && !analysis.fallback && (
+            <span className="text-[11px] font-mono text-muted">
+              {analysis.provider}{analysis.modelName ? ` / ${analysis.modelName}` : ''}
+            </span>
+          )}
+        </div>
         <p className="text-sm text-ink leading-relaxed">{analysis.summary}</p>
       </div>
+
+      {/* Priority Breakdown & Reasons */}
+      {(analysis.scoringBreakdown || (analysis.priorityReasons && analysis.priorityReasons.length > 0)) && (
+        <div className="bg-canvas border border-line rounded-control p-3.5 flex flex-col gap-2">
+          {analysis.scoringBreakdown && typeof analysis.scoringBreakdown.p_prime === 'number' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-ink">
+                Priority score: P = {Number(analysis.scoringBreakdown.p_score ?? 0).toFixed(2)}, P&apos; ={' '}
+                {Number(analysis.scoringBreakdown.p_prime).toFixed(2)}
+              </span>
+              {analysis.scoringBreakdown.weighted_contributions && (
+                <span className="font-mono text-muted">
+                  S:{Number(analysis.scoringBreakdown.weighted_contributions.S ?? 0).toFixed(2)} · U:
+                  {Number(analysis.scoringBreakdown.weighted_contributions.U ?? 0).toFixed(2)} · I:
+                  {Number(analysis.scoringBreakdown.weighted_contributions.I ?? 0).toFixed(2)} · R:
+                  {Number(analysis.scoringBreakdown.weighted_contributions.R ?? 0).toFixed(2)}
+                </span>
+              )}
+            </div>
+          )}
+          {analysis.priorityReasons && analysis.priorityReasons.length > 0 && (
+            <ul className="text-xs text-muted list-disc pl-4 space-y-0.5">
+              {analysis.priorityReasons.map((reason, idx) => (
+                <li key={idx}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Findings grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

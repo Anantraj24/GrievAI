@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { Download, Search } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import { AuditService } from '../services/auditService';
@@ -7,15 +7,47 @@ import { storage } from '../services/storage';
 import { Button } from '../components/ui/Button';
 import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
 import { EmptyState } from '../components/common/EmptyState';
+import { LoadingSkeleton } from '../components/common/LoadingSkeleton';
 import { useToast } from '../context/ToastContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 export const AdminAuditLogs: React.FC = () => {
   useDocumentTitle('Institutional Audit Trail', 'Immutable log of status updates, escalations, and admin edits.');
   const toast = useToast();
-  const [logs] = useState<AuditLogEntry[]>(() => AuditService.getAll());
+  const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    AuditService.getAuditLogsAsync({
+      page: 1,
+      pageSize: 100,
+      actorRole: roleFilter,
+      search: searchQuery,
+    })
+      .then((page) => {
+        if (!cancelled) {
+          setLogs(page.items);
+          setErrorMsg(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setErrorMsg('Unable to load server audit logs.');
+          setLogs([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [roleFilter, searchQuery, refreshTick]);
 
   const sanitizeCsvCell = (val: string) => {
     const escaped = val.replace(/"/g, '""');
@@ -116,7 +148,19 @@ export const AdminAuditLogs: React.FC = () => {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <LoadingSkeleton rows={5} />
+        ) : errorMsg ? (
+          <EmptyState
+            title="Audit trail unavailable"
+            description={errorMsg}
+            actionText="Retry"
+            onAction={() => {
+              setLoading(true);
+              setRefreshTick((t) => t + 1);
+            }}
+          />
+        ) : filtered.length === 0 ? (
           <EmptyState
             title="No audit events match your filter"
             description="Adjust the actor filter or search query to inspect other entries."

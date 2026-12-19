@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime, timezone
-from typing import Any, List, Optional
+from datetime import datetime
+from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
 from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc
@@ -17,8 +17,10 @@ from app.models import (
     GrievanceAssignment,
     Category,
     Subcategory,
-    Department
+    Department,
+    AIAnalysis,
 )
+from app.api.ai import build_ai_analysis_result
 from app.schemas.enums import RoleEnum, GrievanceStatus
 from app.schemas.grievance import (
     GrievanceCreate,
@@ -26,6 +28,7 @@ from app.schemas.grievance import (
     GrievanceListResponse,
     StatusUpdate,
     AssignmentUpdate,
+    TriageCorrectionRequest,
     CommentCreate,
     CommentResponse,
     FeedbackCreate,
@@ -35,7 +38,7 @@ from app.schemas.grievance import (
     AIAnalysisResult
 )
 from app.rules.priority import calculate_priority
-from app.rules.sla import calculate_sla_deadline, is_sla_breached
+from app.rules.sla import calculate_sla_deadline, calculate_two_sla_deadlines, is_sla_breached
 from app.rules.routing import resolve_department_routing
 from app.services.grievance_service import transition_grievance_status
 from app.services.ai_tasks import process_grievance_ai_sync
@@ -52,9 +55,15 @@ def generate_grievance_code(db: Session) -> str:
             return code
         count += 1
 
+def _map_ai_result(g: Grievance) -> Optional[AIAnalysisResult]:
+    if not g.ai_analyses:
+        return None
+    return build_ai_analysis_result(g.ai_analyses[-1], g)
+
+
 def map_grievance_to_response(g: Grievance, current_user: User) -> GrievanceResponse:
     """Helper to convert SQLAlchemy Grievance to Pydantic GrievanceResponse with access controls"""
-    is_staff = current_user.role.name.lower() in [RoleEnum.AUTHORITY.value, RoleEnum.ADMIN.value]
+    is_staff = deps.get_user_role(current_user) in {RoleEnum.AUTHORITY.value, RoleEnum.ADMIN.value}
     
     # Filter internal comments for students
     filtered_comments = []
@@ -94,21 +103,7 @@ def map_grievance_to_response(g: Grievance, current_user: User) -> GrievanceResp
         ) for h in g.status_history
     ]
 
-    ai_result = None
-    if g.ai_analyses:
-        latest_ai = g.ai_analyses[-1]
-        ext = latest_ai.extracted_json or {}
-        ai_result = AIAnalysisResult(
-            language=ext.get("language"),
-            issue_summary=ext.get("issue_summary"),
-            category=ext.get("category"),
-            subcategory=ext.get("subcategory"),
-            location=ext.get("location"),
-            duration_days=ext.get("duration_days"),
-            safety_signal=ext.get("safety_signal", False),
-            essential_service_signal=ext.get("essential_service_signal", False),
-            confidence=float(latest_ai.classification_confidence or 0.0)
-        )
+    ai_result = _map_ai_result(g)
 
     feedback_data = None
     if g.feedback:
@@ -146,6 +141,13 @@ def map_grievance_to_response(g: Grievance, current_user: User) -> GrievanceResp
         assigned_department_name=g.assigned_department.name if g.assigned_department else None,
         assigned_authority_id=g.assigned_authority_id,
         assigned_authority_name=g.assigned_authority.full_name if g.assigned_authority else None,
+        routing_decision=g.routing_decision,
+        routing_reason=g.routing_reason,
+        first_response_deadline=g.first_response_deadline,
+        first_responded_at=g.first_responded_at,
+        resolved_at=g.resolved_at,
+        sla_policy_snapshot=g.sla_policy_snapshot,
+        sla_cycle=getattr(g, "sla_cycle", 1) or 1,
         sla_deadline=g.sla_deadline,
         sla_breached=is_sla_breached(g.sla_deadline),
         ai_analysis=ai_result,
@@ -194,15 +196,20 @@ def create_grievance(
         category_name=cat_name
     )
 
-    # 3. Initial SLA Calculation
-    sla_deadline = calculate_sla_deadline(priority=initial_priority.value)
-
-    # 4. Resolve Department Routing
+    # 3. Resolve Department Routing & Initial Two-Clock SLA Calculation
     dept_id = resolve_department_routing(
         db=db,
         category_id=grievance_in.category_id,
         subcategory_id=grievance_in.subcategory_id,
         category_name=cat_name
+    )
+    from datetime import timezone
+    submitted_at = datetime.now(timezone.utc)
+    first_resp_dl, res_dl, sla_snapshot = calculate_two_sla_deadlines(
+        created_at=submitted_at,
+        priority=initial_priority.value,
+        db=db,
+        department_id=dept_id,
     )
 
     # Generate code + insert with retry: concurrent submissions may compute the
@@ -224,7 +231,11 @@ def create_grievance(
             category_id=grievance_in.category_id,
             subcategory_id=grievance_in.subcategory_id,
             assigned_department_id=dept_id,
-            sla_deadline=sla_deadline
+            first_response_deadline=first_resp_dl,
+            sla_deadline=res_dl,
+            sla_policy_snapshot=sla_snapshot,
+            sla_cycle=1,
+            created_at=submitted_at,
         )
         db.add(grievance)
         try:
@@ -239,7 +250,7 @@ def create_grievance(
             detail="Could not allocate a unique grievance code. Please retry."
         )
 
-    # Initial status history entry
+    # Initial status history entry + recoverable PENDING AIAnalysis + AuditLog in one transaction
     history = StatusHistory(
         grievance_id=grievance.id,
         actor_id=current_user.id,
@@ -247,7 +258,32 @@ def create_grievance(
         new_status=GrievanceStatus.SUBMITTED.value,
         reason="Grievance filed by student."
     )
+    pending_ai = AIAnalysis(
+        grievance_id=grievance.id,
+        model_name="pending",
+        model_version="unknown",
+        provider="pending",
+        input_revision=grievance.input_revision or 1,
+        stage="PENDING",
+        extracted_json={},
+        classification_confidence=0.0,
+        status="PENDING",
+    )
+    from app.models import AuditLog
+    audit = AuditLog(
+        actor_id=current_user.id,
+        action="GRIEVANCE_SUBMITTED",
+        entity_type="grievance",
+        entity_id=grievance.id,
+        metadata_json={
+            "grievance_code": grievance.grievance_code,
+            "priority": grievance.priority,
+            "is_anonymous": grievance.is_anonymous,
+        },
+    )
     db.add(history)
+    db.add(pending_ai)
+    db.add(audit)
     db.commit()
     db.refresh(grievance)
 
@@ -395,22 +431,26 @@ def assign_grievance(
             detail="Grievances can only be assigned to active authority or admin users.",
         )
 
-    if assign_in.department_id:
-        target_dept = db.query(Department).filter(Department.id == assign_in.department_id).first()
+    final_dept_id = assign_in.department_id or grievance.assigned_department_id or assignee.department_id
+    if final_dept_id:
+        target_dept = db.query(Department).filter(Department.id == final_dept_id, Department.is_active == True).first()
         if not target_dept:
-            raise HTTPException(status_code=404, detail="Target department not found.")
-        caller_role = current_user.role.name.lower() if current_user.role else ""
-        if caller_role == RoleEnum.AUTHORITY.value and current_user.department_id and assign_in.department_id != current_user.department_id:
+            raise HTTPException(status_code=404, detail="Target department not found or inactive.")
+        if assignee.department_id and assignee.department_id != final_dept_id and assignee_role != RoleEnum.ADMIN.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Assigned user does not belong to the target department.",
+            )
+        caller_role = deps.get_user_role(current_user)
+        if caller_role == RoleEnum.AUTHORITY.value and current_user.department_id and final_dept_id != current_user.department_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Authorities cannot transfer cases to another department.",
             )
 
     grievance.assigned_authority_id = assignee.id
-    if assign_in.department_id:
-        grievance.assigned_department_id = assign_in.department_id
-    elif assignee.department_id:
-        grievance.assigned_department_id = assignee.department_id
+    if final_dept_id:
+        grievance.assigned_department_id = final_dept_id
 
     old_status = grievance.status
     # Auto-transition from SUBMITTED / PENDING_REVIEW to ASSIGNED
@@ -425,7 +465,7 @@ def assign_grievance(
         )
         db.add(history_entry)
 
-    # Record assignment
+    # Record assignment & audit in one transaction
     assignment = GrievanceAssignment(
         grievance_id=grievance.id,
         assigned_to=assignee.id,
@@ -433,9 +473,118 @@ def assign_grievance(
         reason=assign_in.notes
     )
     db.add(assignment)
+    from app.models import AuditLog
+    db.add(
+        AuditLog(
+            actor_id=current_user.id,
+            action="GRIEVANCE_ASSIGNED",
+            entity_type="grievance",
+            entity_id=grievance.id,
+            metadata_json={
+                "assigned_to": str(assignee.id),
+                "department_id": str(final_dept_id) if final_dept_id else None,
+                "notes": assign_in.notes,
+            },
+        )
+    )
     db.commit()
     db.refresh(grievance)
 
+    return map_grievance_to_response(grievance, current_user)
+
+
+@router.patch("/{id}/triage-correction", response_model=GrievanceResponse)
+def apply_triage_correction(
+    id: uuid.UUID,
+    payload: TriageCorrectionRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.require_role(["authority", "admin"])),
+) -> Any:
+    """
+    Role-restricted staff correction of category, subcategory, priority, department, and assignee.
+    Records human_reviewed_at, increments input_revision, and prevents background AI overwrites.
+    """
+    from datetime import timezone
+    from app.models import AuditLog
+
+    grievance = db.query(Grievance).filter(Grievance.id == id).first()
+    if not grievance:
+        raise HTTPException(status_code=404, detail="Grievance not found.")
+
+    deps.assert_grievance_access(grievance, current_user)
+
+    if payload.expected_revision is not None and (grievance.input_revision or 1) != payload.expected_revision:
+        raise HTTPException(status_code=409, detail="Grievance was modified concurrently; refresh and retry.")
+
+    changed_fields = {}
+    if payload.category_id is not None:
+        cat = db.query(Category).filter(Category.id == payload.category_id, Category.is_active == True).first()
+        if not cat:
+            raise HTTPException(status_code=404, detail="Category not found or inactive.")
+        changed_fields["category_id"] = {"old": str(grievance.category_id), "new": str(cat.id)}
+        grievance.category_id = cat.id
+
+    if payload.subcategory_id is not None:
+        sub = db.query(Subcategory).filter(Subcategory.id == payload.subcategory_id).first()
+        if not sub:
+            raise HTTPException(status_code=404, detail="Subcategory not found.")
+        eff_cat = payload.category_id or grievance.category_id
+        if eff_cat and sub.category_id != eff_cat:
+            raise HTTPException(status_code=400, detail="Subcategory does not belong to target category.")
+        changed_fields["subcategory_id"] = {"old": str(grievance.subcategory_id), "new": str(sub.id)}
+        grievance.subcategory_id = sub.id
+
+    if payload.priority is not None and payload.priority != grievance.priority:
+        changed_fields["priority"] = {"old": grievance.priority, "new": payload.priority}
+        grievance.priority = payload.priority
+        grievance.priority_reasons = [f"Officer correction: {payload.reason.strip()}"]
+        t_resp, t_res, snap = calculate_two_sla_deadlines(
+            created_at=grievance.created_at,
+            priority=grievance.priority,
+            db=db,
+            department_id=payload.assigned_department_id or grievance.assigned_department_id,
+        )
+        grievance.first_response_deadline = t_resp
+        grievance.sla_deadline = t_res
+        grievance.sla_policy_snapshot = snap
+
+    final_dept_id = payload.assigned_department_id or grievance.assigned_department_id
+    if payload.assigned_department_id is not None:
+        dept = db.query(Department).filter(Department.id == payload.assigned_department_id, Department.is_active == True).first()
+        if not dept:
+            raise HTTPException(status_code=404, detail="Department not found or inactive.")
+        changed_fields["assigned_department_id"] = {"old": str(grievance.assigned_department_id), "new": str(dept.id)}
+        grievance.assigned_department_id = dept.id
+
+    if payload.assigned_to_user_id is not None:
+        assignee = db.query(User).filter(User.id == payload.assigned_to_user_id, User.is_active == True).first()
+        if not assignee:
+            raise HTTPException(status_code=404, detail="Assigned user not found or inactive.")
+        assignee_role = deps.get_user_role(assignee, default="")
+        if assignee_role not in {RoleEnum.AUTHORITY.value, RoleEnum.ADMIN.value}:
+            raise HTTPException(status_code=400, detail="Assignee must be an active authority or admin user.")
+        if final_dept_id and assignee.department_id and assignee.department_id != final_dept_id and assignee_role != RoleEnum.ADMIN.value:
+            raise HTTPException(status_code=400, detail="Assignee does not belong to the target department.")
+        changed_fields["assigned_authority_id"] = {"old": str(grievance.assigned_authority_id), "new": str(assignee.id)}
+        grievance.assigned_authority_id = assignee.id
+
+    grievance.human_reviewed_at = datetime.now(timezone.utc)
+    grievance.human_reviewed_by = current_user.id
+    grievance.input_revision = (grievance.input_revision or 1) + 1
+    grievance.routing_decision = "HUMAN_OVERRIDDEN"
+    grievance.routing_reason = payload.reason.strip()
+
+    db.add(
+        AuditLog(
+            actor_id=current_user.id,
+            action="GRIEVANCE_TRIAGE_CORRECTED",
+            entity_type="grievance",
+            entity_id=grievance.id,
+            metadata_json={"changes": changed_fields, "reason": payload.reason.strip()},
+        )
+    )
+    db.commit()
+    db.refresh(grievance)
     return map_grievance_to_response(grievance, current_user)
 
 
@@ -470,6 +619,11 @@ def add_comment(
         is_internal=comment_in.is_internal_only
     )
     db.add(comment)
+    # Record official first response timestamp on first student-visible staff reply
+    if role in {RoleEnum.AUTHORITY.value, RoleEnum.ADMIN.value} and not comment_in.is_internal_only:
+        if grievance.first_responded_at is None:
+            from datetime import timezone
+            grievance.first_responded_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(comment)
 

@@ -48,8 +48,19 @@ def transition_grievance_status(
             detail=str(e)
         )
 
-    # 1. Update Grievance Status
-    grievance.status = new_status.upper().strip()
+    # 1. Update Grievance Status & Lifecycle Timestamps
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    new_norm = new_status.upper().strip()
+    grievance.status = new_norm
+    if new_norm == "RESOLVED":
+        if grievance.resolved_at is None:
+            grievance.resolved_at = now
+        if grievance.first_responded_at is None:
+            grievance.first_responded_at = now
+    elif new_norm == "REOPENED":
+        grievance.reopened_at = now
+        grievance.sla_cycle = (getattr(grievance, "sla_cycle", 1) or 1) + 1
 
     # 2. Record Immutable Status History
     history_entry = StatusHistory(
@@ -60,6 +71,19 @@ def transition_grievance_status(
         reason=reason
     )
     db.add(history_entry)
+
+    # 3. Emit deduplicated student notification on key lifecycle events
+    if new_norm in {"NEEDS_INFORMATION", "RESOLVED", "REOPENED", "ASSIGNED", "IN_PROGRESS"}:
+        from app.services.sla_service import _emit_deduped_notification
+        _emit_deduped_notification(
+            db,
+            user_id=grievance.student_id,
+            grievance_id=grievance.id,
+            event_type=f"STATUS_{new_norm}",
+            clock_kind="LIFECYCLE",
+            cycle=getattr(grievance, "sla_cycle", 1) or 1,
+            message=f"Grievance {grievance.grievance_code} status updated to {new_norm}." + (f" ({reason})" if reason else ""),
+        )
 
     # 3. Create Audit Log
     audit = AuditLog(

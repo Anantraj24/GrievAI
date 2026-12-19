@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { GitMerge } from 'lucide-react';
+import { GitMerge, XCircle } from 'lucide-react';
 import AuthorityLayout from '../components/AuthorityLayout';
 import { useAuth } from '../context/AuthContext';
 import { GrievanceService } from '../services/grievanceService';
@@ -11,6 +11,20 @@ import { Button } from '../components/ui/Button';
 import { FormField, inputBaseClass, selectBaseClass } from '../components/ui/FormControls';
 import { useToast } from '../context/ToastContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+
+interface DuplicateEvaluationData {
+  decision?: {
+    similarity_score?: number | null;
+    explanation?: string;
+    outcome?: string;
+    proposed_relation?: string | null;
+    conflicts?: string[];
+    missing_inputs?: string[];
+  };
+  review_state?: string | null;
+  relation_type?: string | null;
+  primary_grievance_id?: string | null;
+}
 
 const DuplicateReview: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -23,21 +37,40 @@ const DuplicateReview: React.FC = () => {
   const noteInputId = useId();
 
   const [loading, setLoading] = useState(Boolean(id));
-  const [merging, setMerging] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [currentGrievance, setCurrentGrievance] = useState<Grievance | null>(null);
   const [targetDuplicate, setTargetDuplicate] = useState<Grievance | null>(null);
   const [allGrievances, setAllGrievances] = useState<Grievance[]>([]);
   const [selectedParentId, setSelectedParentId] = useState<string>('');
   const [mergeNote, setMergeNote] = useState(
-    'Duplicate report of active master case in this sector.'
+    'Confirmed duplicate report of active primary case.'
   );
-  const [liveScore, setLiveScore] = useState<number | null>(null);
+  const [evaluation, setEvaluation] = useState<DuplicateEvaluationData | null>(null);
+  const evalSeqRef = useRef(0);
+
+  const loadPairEvaluation = async (sourceId: string, targetId: string) => {
+    const seq = ++evalSeqRef.current;
+    setEvaluating(true);
+    try {
+      const data = await GrievanceService.evaluateDuplicateAsync(sourceId, targetId);
+      if (seq === evalSeqRef.current) {
+        setEvaluation(data);
+      }
+    } catch {
+      if (seq === evalSeqRef.current) {
+        setEvaluation(null);
+      }
+    } finally {
+      if (seq === evalSeqRef.current) {
+        setEvaluating(false);
+      }
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
-    if (!id) {
-      return;
-    }
+    if (!id) return;
 
     Promise.all([
       GrievanceService.getAllAsync(),
@@ -46,22 +79,20 @@ const DuplicateReview: React.FC = () => {
     ])
       .then(([{ items }, currItem, related]) => {
         if (cancelled) return;
-        const pool = items.length > 0 ? items : GrievanceService.getAll();
-        setAllGrievances(pool);
-        const curr =
-          currItem || pool.find((g) => g.id.toLowerCase() === id.toLowerCase()) || null;
-        if (curr) {
-          setCurrentGrievance(curr);
+        setAllGrievances(items);
+        if (currItem) {
+          setCurrentGrievance(currItem);
           const relatedFirst = related?.[0];
-          const simId = relatedFirst?.id || curr.aiAnalysis.similarGrievances[0]?.id;
-          const target =
-            pool.find((g) => g.id === simId) || pool.find((g) => g.id !== curr.id) || null;
+          const simId = relatedFirst?.id;
+          const target = simId ? items.find((g) => g.id === simId) || null : null;
           if (target) {
             setTargetDuplicate(target);
             setSelectedParentId(target.id);
-          }
-          if (relatedFirst?.similarity_score !== undefined) {
-            setLiveScore(Math.round(relatedFirst.similarity_score * 100));
+            void loadPairEvaluation(currItem.id, target.id);
+          } else {
+            setTargetDuplicate(null);
+            setSelectedParentId('');
+            setEvaluation(null);
           }
         }
       })
@@ -78,34 +109,48 @@ const DuplicateReview: React.FC = () => {
     setSelectedParentId(parentId);
     const found = allGrievances.find((g) => g.id === parentId) || null;
     setTargetDuplicate(found);
-  };
-
-  const handleMerge = async () => {
-    if (!currentGrievance || !user || !selectedParentId) return;
-    setMerging(true);
-    try {
-      await GrievanceService.updateStatusAsync(
-        currentGrievance.id,
-        'CLOSED',
-        `Merged into ${selectedParentId}: ${mergeNote}`
-      );
-      GrievanceService.mergeDuplicate(
-        currentGrievance.id,
-        selectedParentId,
-        user.name,
-        mergeNote
-      );
-      toast.success(
-        `Case ${currentGrievance.trackingCode || currentGrievance.id} merged into ${selectedParentId}.`
-      );
-      navigate(`/authority/workspace/${selectedParentId}`);
-    } finally {
-      setMerging(false);
+    setEvaluation(null);
+    if (currentGrievance && parentId) {
+      void loadPairEvaluation(currentGrievance.id, parentId);
     }
   };
 
-  const similarityScore =
-    liveScore ?? currentGrievance?.aiAnalysis.similarGrievances[0]?.similarityScore ?? 85;
+  const handleDecision = async (decision: 'CONFIRMED' | 'REJECTED') => {
+    if (!currentGrievance || !user || !selectedParentId || evaluating) return;
+    if (!mergeNote.trim() || mergeNote.trim().length < 3) {
+      toast.error('Please enter a rationale of at least 3 characters.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await GrievanceService.submitDuplicateReviewAsync(currentGrievance.id, {
+        target_id: selectedParentId,
+        decision,
+        primary_id: decision === 'CONFIRMED' ? selectedParentId : undefined,
+        reason: mergeNote.trim(),
+        relation_type: decision === 'CONFIRMED' ? 'DUPLICATE' : 'UNRELATED',
+      });
+      toast.success(
+        decision === 'CONFIRMED'
+          ? `Linked ${currentGrievance.trackingCode || currentGrievance.id} as duplicate of ${targetDuplicate?.trackingCode || selectedParentId}.`
+          : 'Marked pair as unrelated.'
+      );
+      if (decision === 'CONFIRMED') {
+        navigate(`/authority/workspace/${selectedParentId}`);
+      } else {
+        await loadPairEvaluation(currentGrievance.id, selectedParentId);
+      }
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || 'Could not save duplicate review decision.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const rawScore = evaluation?.decision?.similarity_score;
+  const similarityPercent =
+    typeof rawScore === 'number' ? Math.round(rawScore * 100) : null;
+  const pairReady = Boolean(currentGrievance && targetDuplicate && selectedParentId && !evaluating);
 
   if (loading) {
     return (
@@ -122,7 +167,7 @@ const DuplicateReview: React.FC = () => {
           <div>
             <h1>Duplicate Complaint Review</h1>
             <p className="text-sm text-muted mt-1">
-              Compare incoming grievance details against an active primary docket before linking.
+              Compare incoming grievance details against an active primary docket before linking. Both student records and evidence remain intact.
             </p>
           </div>
           <Link
@@ -136,20 +181,28 @@ const DuplicateReview: React.FC = () => {
         {/* Similarity Summary */}
         <div className="bg-surface border border-line rounded-panel p-5 flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Semantic similarity estimate</h2>
+            <h2 className="text-sm font-semibold text-ink">Contextual similarity assessment</h2>
             <p className="text-xs text-muted mt-0.5">
-              Computed across complaint text, category, and reported campus location
+              {evaluating
+                ? 'Evaluating selected pair...'
+                : evaluation?.decision?.explanation ||
+                  'Select a target case to evaluate semantic similarity and context compatibility.'}
             </p>
+            {evaluation?.review_state && (
+              <p className="text-xs font-medium text-authority mt-1">
+                Review state: {evaluation.review_state} ({evaluation.relation_type})
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col items-end gap-1.5">
             <span className="text-sm font-mono font-semibold text-authority tabular-nums">
-              {similarityScore}% match
+              {similarityPercent !== null ? `${similarityPercent}% match` : 'Similarity unavailable'}
             </span>
             <div className="w-40 h-2 bg-subtle rounded-full overflow-hidden">
               <div
                 className="h-full bg-authority rounded-full"
-                style={{ width: `${Math.min(100, Math.max(0, similarityScore))}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, similarityPercent ?? 0))}%` }}
               />
             </div>
           </div>
@@ -181,7 +234,7 @@ const DuplicateReview: React.FC = () => {
               <div className="bg-canvas p-3 rounded-control border border-line">
                 <dt className="text-muted">Location</dt>
                 <dd className="font-medium text-ink truncate mt-0.5">
-                  {currentGrievance?.location}
+                  {currentGrievance?.location || 'Unknown'}
                 </dd>
               </div>
               <div className="bg-canvas p-3 rounded-control border border-line">
@@ -208,6 +261,7 @@ const DuplicateReview: React.FC = () => {
                 onChange={(e) => handleSelectParent(e.target.value)}
                 className={selectBaseClass}
               >
+                <option value="">-- Select a candidate case --</option>
                 {allGrievances
                   .filter((g) => g.id !== currentGrievance?.id)
                   .map((g) => (
@@ -219,23 +273,25 @@ const DuplicateReview: React.FC = () => {
             </FormField>
 
             <div>
-              <h3 className="text-base font-semibold text-ink">{targetDuplicate?.title}</h3>
+              <h3 className="text-base font-semibold text-ink">
+                {targetDuplicate?.title || 'No comparison target selected'}
+              </h3>
               <p className="text-xs text-muted mt-0.5">
                 {targetDuplicate
                   ? `Filed by ${targetDuplicate.studentName} on ${targetDuplicate.createdAt.slice(0, 10)}`
-                  : 'Select a target case above'}
+                  : 'Choose a grievance from the dropdown above to compare.'}
               </p>
             </div>
 
             <div className="bg-canvas border border-line rounded-control p-4 text-sm text-ink leading-relaxed min-h-[120px]">
-              {targetDuplicate?.description || 'No description available.'}
+              {targetDuplicate?.description || 'No target case loaded.'}
             </div>
 
             <dl className="grid grid-cols-2 gap-3 text-xs">
               <div className="bg-canvas p-3 rounded-control border border-line">
                 <dt className="text-muted">Location</dt>
                 <dd className="font-medium text-ink truncate mt-0.5">
-                  {targetDuplicate?.location || '—'}
+                  {targetDuplicate?.location || 'Unknown'}
                 </dd>
               </div>
               <div className="bg-canvas p-3 rounded-control border border-line">
@@ -248,10 +304,10 @@ const DuplicateReview: React.FC = () => {
           </div>
         </div>
 
-        {/* Merge Bar */}
+        {/* Persistent Review Action Bar */}
         <div className="bg-surface border border-line rounded-panel p-5 flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-4">
           <div className="flex-1 max-w-xl">
-            <FormField id={noteInputId} label="Merge rationale note">
+            <FormField id={noteInputId} label="Review rationale note">
               <input
                 id={noteInputId}
                 type="text"
@@ -262,16 +318,27 @@ const DuplicateReview: React.FC = () => {
             </FormField>
           </div>
 
-          <Button
-            tone="authority"
-            loading={merging}
-            loadingLabel="Merging..."
-            disabled={!currentGrievance || !selectedParentId}
-            onClick={handleMerge}
-          >
-            <GitMerge className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
-            Consolidate & link duplicate
-          </Button>
+          <div className="flex items-center gap-3">
+            <Button
+              variant="secondary"
+              loading={submitting}
+              disabled={!pairReady}
+              onClick={() => handleDecision('REJECTED')}
+            >
+              <XCircle className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Mark unrelated
+            </Button>
+            <Button
+              tone="authority"
+              loading={submitting}
+              loadingLabel="Saving..."
+              disabled={!pairReady}
+              onClick={() => handleDecision('CONFIRMED')}
+            >
+              <GitMerge className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Confirm duplicate link
+            </Button>
+          </div>
         </div>
       </div>
     </AuthorityLayout>

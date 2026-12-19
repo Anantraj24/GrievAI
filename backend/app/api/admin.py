@@ -23,7 +23,6 @@ from app.schemas.admin import (
     DepartmentUpdate,
     DepartmentResponse,
     CategoryCreate,
-    CategoryUpdate,
     CategoryResponse,
     SubcategoryCreate,
     SubcategoryResponse,
@@ -64,20 +63,7 @@ def list_users(
             )
         )
     users = query.order_by(desc(User.created_at)).offset(offset).limit(limit).all()
-    return [
-        UserResponse(
-            id=u.id,
-            email=u.email,
-            full_name=u.full_name,
-            role=u.role.name if u.role else None,
-            role_id=u.role_id,
-            department=u.department.name if u.department else None,
-            department_id=u.department_id,
-            avatar_url=u.avatar_url,
-            is_active=u.is_active,
-            created_at=u.created_at
-        ) for u in users
-    ]
+    return [deps.build_user_response(u) for u in users]
 
 @router.post("/users", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(
@@ -115,18 +101,7 @@ def create_user(
     db.commit()
     db.refresh(user)
 
-    return UserResponse(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=role.name,
-        role_id=user.role_id,
-        department=user.department.name if user.department else None,
-        department_id=user.department_id,
-        avatar_url=user.avatar_url,
-        is_active=user.is_active,
-        created_at=user.created_at
-    )
+    return deps.build_user_response(user)
 
 @router.put("/users/{id}", response_model=UserResponse)
 def update_user(
@@ -159,18 +134,7 @@ def update_user(
     db.commit()
     db.refresh(user)
 
-    return UserResponse(
-        id=user.id,
-        email=user.email,
-        full_name=user.full_name,
-        role=user.role.name if user.role else None,
-        role_id=user.role_id,
-        department=user.department.name if user.department else None,
-        department_id=user.department_id,
-        avatar_url=user.avatar_url,
-        is_active=user.is_active,
-        created_at=user.created_at
-    )
+    return deps.build_user_response(user)
 
 @router.delete("/users/{id}", response_model=dict)
 def deactivate_user(
@@ -307,9 +271,13 @@ def list_sla_rules(db: Session = Depends(deps.get_db)) -> Any:
 def update_sla_rule(
     priority: str,
     rule_in: SLARuleUpdate,
-    db: Session = Depends(deps.get_db)
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
 ) -> Any:
-    """Update or create SLA target hours for a given priority level."""
+    """Update or create SLA response + resolution targets for a given priority level."""
+    from app.models import AuditLog
+    from app.rules.sla import get_response_hours
+
     norm_p = priority.upper().strip()
     valid_priorities = {p.value for p in PriorityLevel}
     if norm_p not in valid_priorities:
@@ -319,10 +287,38 @@ def update_sla_rule(
         )
     rule = db.query(SLARule).filter(SLARule.priority == norm_p).first()
     if not rule:
-        rule = SLARule(priority=norm_p, hours=rule_in.hours)
+        resp_h = rule_in.first_response_hours if rule_in.first_response_hours is not None else min(get_response_hours(norm_p), rule_in.hours)
+        rule = SLARule(
+            priority=norm_p,
+            first_response_hours=resp_h,
+            hours=rule_in.hours,
+            auto_escalate_on_breach=rule_in.auto_escalate_on_breach if rule_in.auto_escalate_on_breach is not None else True,
+        )
         db.add(rule)
     else:
+        if rule_in.first_response_hours is not None:
+            rule.first_response_hours = rule_in.first_response_hours
+        elif rule.first_response_hours > rule_in.hours:
+            rule.first_response_hours = rule_in.hours
         rule.hours = rule_in.hours
+        if rule_in.auto_escalate_on_breach is not None:
+            rule.auto_escalate_on_breach = rule_in.auto_escalate_on_breach
+
+    db.flush()
+    db.add(
+        AuditLog(
+            actor_id=current_user.id,
+            action="SLA_RULE_UPDATED",
+            entity_type="sla_rule",
+            entity_id=rule.id,
+            metadata_json={
+                "priority": norm_p,
+                "first_response_hours": rule.first_response_hours,
+                "resolution_hours": rule.hours,
+                "auto_escalate_on_breach": rule.auto_escalate_on_breach,
+            },
+        )
+    )
     db.commit()
     db.refresh(rule)
     return rule
@@ -354,6 +350,9 @@ def list_institutional_issues(db: Session = Depends(deps.get_db)) -> Any:
             category_name=issue.category.name if issue.category else None,
             status=issue.status,
             related_grievance_count=issue.related_grievance_count or len(members_data),
+            distinct_reporters_count=getattr(issue, "distinct_reporters_count", 0) or 0,
+            is_reviewed=bool(getattr(issue, "is_reviewed", False)),
+            needs_review_flag=bool(getattr(issue, "needs_review_flag", False)),
             affected_locations=issue.affected_locations,
             first_reported_at=issue.first_reported_at,
             last_reported_at=issue.last_reported_at,
@@ -362,3 +361,172 @@ def list_institutional_issues(db: Session = Depends(deps.get_db)) -> Any:
             updated_at=issue.updated_at
         ))
     return results
+
+
+@router.post("/institutional-issues/discover")
+async def trigger_issue_discovery(
+    lookback_days: int = 7,
+    eps: float = 0.35,
+    min_samples: int = 3,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+) -> Any:
+    """Run one-shot TF-IDF + DBSCAN recurring issue discovery."""
+    from app.services.institutional_service import discover_recurring_issues
+    summary = await discover_recurring_issues(
+        db, lookback_days=lookback_days, eps=eps, min_samples=min_samples
+    )
+    return summary
+
+
+@router.get("/worker-runs")
+def list_worker_runs(
+    limit: int = 20,
+    db: Session = Depends(deps.get_db),
+) -> Any:
+    """Return recent background worker runs with last-success time and failure details."""
+    from app.models import WorkerRun
+    runs = db.query(WorkerRun).order_by(desc(WorkerRun.started_at)).limit(limit).all()
+    last_success = (
+        db.query(WorkerRun)
+        .filter(WorkerRun.status == "SUCCESS")
+        .order_by(desc(WorkerRun.finished_at))
+        .first()
+    )
+    return {
+        "last_success_at": last_success.finished_at.isoformat() if last_success and last_success.finished_at else None,
+        "runs": [
+            {
+                "id": str(r.id),
+                "job_name": r.job_name,
+                "status": r.status,
+                "started_at": r.started_at.isoformat() if r.started_at else None,
+                "finished_at": r.finished_at.isoformat() if r.finished_at else None,
+                "summary": r.summary_json,
+                "error_message": r.error_message,
+            }
+            for r in runs
+        ],
+    }
+
+
+@router.get("/settings/routing-confidence")
+def get_routing_confidence_setting(db: Session = Depends(deps.get_db)) -> Any:
+    """Return the persisted AI routing confidence threshold (ratio 0..1 and percent 0..100)."""
+    from app.services.routing_service import get_routing_confidence_threshold
+    threshold = get_routing_confidence_threshold(db)
+    return {
+        "confidence_threshold": threshold,
+        "threshold_percent": round(threshold * 100, 2),
+    }
+
+
+@router.put("/settings/routing-confidence")
+def update_routing_confidence_setting(
+    payload: dict,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+) -> Any:
+    """Persist AI routing confidence threshold; converts UI percentage to ratio once."""
+    from datetime import datetime, timezone
+    from app.models import AuditLog, SystemSetting
+
+    if "threshold_percent" in payload and payload["threshold_percent"] is not None:
+        raw_pct = float(payload["threshold_percent"])
+        if raw_pct < 0.0 or raw_pct > 100.0:
+            raise HTTPException(status_code=422, detail="threshold_percent must be between 0 and 100.")
+        threshold = raw_pct / 100.0
+    elif "confidence_threshold" in payload and payload["confidence_threshold"] is not None:
+        threshold = float(payload["confidence_threshold"])
+        if threshold < 0.0 or threshold > 1.0:
+            raise HTTPException(status_code=422, detail="confidence_threshold must be between 0.0 and 1.0.")
+    else:
+        raise HTTPException(status_code=422, detail="Provide confidence_threshold or threshold_percent.")
+
+    setting = db.query(SystemSetting).filter(SystemSetting.key == "routing_confidence_threshold").first()
+    old_val = setting.value_json.get("threshold") if setting and isinstance(setting.value_json, dict) else 0.80
+    if setting is None:
+        setting = SystemSetting(
+            key="routing_confidence_threshold",
+            value_json={"threshold": round(threshold, 4)},
+            updated_by=current_user.id,
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(setting)
+    else:
+        setting.value_json = {"threshold": round(threshold, 4)}
+        setting.updated_by = current_user.id
+        setting.updated_at = datetime.now(timezone.utc)
+
+    db.add(
+        AuditLog(
+            actor_id=current_user.id,
+            action="ROUTING_CONFIDENCE_UPDATED",
+            entity_type="system_setting",
+            entity_id=current_user.id,
+            metadata_json={"old_threshold": old_val, "new_threshold": round(threshold, 4)},
+        )
+    )
+    db.commit()
+    return {
+        "confidence_threshold": round(threshold, 4),
+        "threshold_percent": round(threshold * 100, 2),
+    }
+
+
+@router.get("/audit-logs")
+def list_audit_logs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    action: Optional[str] = Query(None, max_length=100),
+    actor_role: Optional[str] = Query(None, max_length=40),
+    search: Optional[str] = Query(None, max_length=120),
+    db: Session = Depends(deps.get_db),
+) -> Any:
+    """Paginated server-side audit log history with actor and filter metadata."""
+    from app.models import AuditLog
+
+    query = db.query(AuditLog)
+    if action:
+        query = query.filter(AuditLog.action == action.strip())
+
+    rows = query.order_by(desc(AuditLog.created_at)).all()
+    filtered = []
+    search_lower = search.strip().lower() if search else None
+    role_lower = actor_role.strip().lower() if actor_role else None
+
+    for row in rows:
+        actor = row.actor
+        resolved_role = deps.get_user_role(actor, default="system") if actor else "system"
+        actor_name = actor.full_name if actor else "System"
+        if role_lower and role_lower != "all" and resolved_role != role_lower:
+            continue
+        meta_str = str(row.metadata_json or {})
+        if search_lower and not (
+            search_lower in actor_name.lower()
+            or search_lower in row.action.lower()
+            or search_lower in str(row.entity_id).lower()
+            or search_lower in meta_str.lower()
+        ):
+            continue
+        filtered.append({
+            "id": str(row.id),
+            "timestamp": row.created_at.isoformat() if row.created_at else None,
+            "actor_id": str(row.actor_id),
+            "actor_name": actor_name,
+            "actor_role": resolved_role,
+            "action": row.action,
+            "entity_type": row.entity_type,
+            "entity_id": str(row.entity_id),
+            "metadata": row.metadata_json or {},
+        })
+
+    total = len(filtered)
+    start = (page - 1) * page_size
+    end = start + page_size
+    return {
+        "items": filtered[start:end],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }

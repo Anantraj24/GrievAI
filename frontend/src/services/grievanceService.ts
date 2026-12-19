@@ -65,6 +65,14 @@ export function mapBackendGrievance(bg: any): Grievance {
           severitySignals: bg.ai_analysis.safety_signal ? ['Safety signal detected'] : [],
           suggestedAction: 'Review case details and assign to duty supervisor.',
           analyzedAt: bg.created_at || new Date().toISOString(),
+          provider: bg.ai_analysis.provider || undefined,
+          modelName: bg.ai_analysis.model_name || undefined,
+          fallback: Boolean(bg.ai_analysis.fallback),
+          fallbackReason: bg.ai_analysis.fallback_reason || null,
+          aiStatus: bg.ai_analysis.status || undefined,
+          stage: bg.ai_analysis.stage || undefined,
+          priorityReasons: bg.ai_analysis.priority_reasons || bg.priority_reasons || [],
+          scoringBreakdown: bg.ai_analysis.scoring_breakdown || null,
         }
       : AIEngine.analyze(bg.description || '', bg.location),
     timeline: (bg.status_history || []).map((sh: any, idx: number) => ({
@@ -222,73 +230,27 @@ export class GrievanceService {
             ? 'CLOSED'
             : rawTarget;
 
-    const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-      SUBMITTED: ['PENDING_REVIEW', 'ASSIGNED', 'CLOSED', 'REJECTED'],
-      PENDING_REVIEW: ['ASSIGNED', 'NEEDS_INFORMATION', 'REJECTED'],
-      NEEDS_INFORMATION: ['PENDING_REVIEW', 'ASSIGNED', 'REJECTED'],
-      ASSIGNED: ['IN_PROGRESS', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
-      IN_PROGRESS: ['RESOLVED', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
-      RESOLVED: ['CLOSED', 'REOPENED'],
-      REOPENED: ['PENDING_REVIEW', 'ASSIGNED', 'IN_PROGRESS'],
-      ESCALATED: ['IN_PROGRESS', 'RESOLVED', 'NEEDS_INFORMATION'],
-      CLOSED: [],
-      REJECTED: [],
-    };
-
-    const findTransitionPath = (start: string, goal: string): string[] => {
-      if (!start || start === goal) return [goal];
-      const direct = ALLOWED_TRANSITIONS[start] || [];
-      if (direct.includes(goal)) return [goal];
-
-      const queue: Array<{ state: string; path: string[] }> = [{ state: start, path: [] }];
-      const visited = new Set<string>([start]);
-      while (queue.length > 0) {
-        const current = queue.shift()!;
-        for (const next of ALLOWED_TRANSITIONS[current.state] || []) {
-          if (visited.has(next)) continue;
-          const nextPath = [...current.path, next];
-          if (next === goal) return nextPath;
-          visited.add(next);
-          queue.push({ state: next, path: nextPath });
-        }
-      }
-      return [goal];
-    };
-
-    const normalizeKnown = (raw?: string) => {
-      const upper = String(raw || '').toUpperCase().replace(/\s+/g, '_').trim();
-      if (upper === 'UNDER_REVIEW') return 'PENDING_REVIEW';
-      if (upper === 'INFORMATION_REQUESTED') return 'NEEDS_INFORMATION';
-      if (upper === 'DUPLICATE_CLOSED') return 'CLOSED';
-      return upper;
-    };
-
     try {
-      let currentStatus = normalizeKnown(knownCurrentStatus);
-      if (!currentStatus) {
-        try {
-          const currentRes = await api.get(`/grievances/${id}`);
-          currentStatus = normalizeKnown(currentRes?.data?.status);
-        } catch {
-          currentStatus = '';
-        }
-      }
+      const currentRes = knownCurrentStatus
+        ? null
+        : await api.get(`/grievances/${id}`).catch(() => null);
+      const rawCurrent = knownCurrentStatus || currentRes?.data?.status || '';
+      const currentStatus = String(rawCurrent)
+        .toUpperCase()
+        .replace(/\s+/g, '_')
+        .replace('UNDER_REVIEW', 'PENDING_REVIEW')
+        .replace('INFORMATION_REQUESTED', 'NEEDS_INFORMATION')
+        .replace('DUPLICATE_CLOSED', 'CLOSED')
+        .trim();
 
       if (currentStatus === targetStatus) {
         return true;
       }
 
-      const steps = findTransitionPath(currentStatus, targetStatus);
-      for (let i = 0; i < steps.length; i += 1) {
-        const stepStatus = steps[i];
-        const isFinal = i === steps.length - 1;
-        await api.post(`/grievances/${id}/status`, {
-          status: stepStatus,
-          reason: isFinal
-            ? reason || `Updated to ${status}`
-            : `Workflow step to ${stepStatus} before ${targetStatus}`,
-        });
-      }
+      await api.post(`/grievances/${id}/status`, {
+        status: targetStatus,
+        reason: reason || `Updated to ${status}`,
+      });
       return true;
     } catch (err) {
       console.error('Failed to update status on backend:', err);
@@ -411,6 +373,27 @@ export class GrievanceService {
     } catch {
       return [];
     }
+  }
+
+  public static async evaluateDuplicateAsync(id: string, targetId: string): Promise<any> {
+    const res = await api.get(`/grievances/${id}/duplicate-evaluate`, {
+      params: { target_id: targetId },
+    });
+    return res.data;
+  }
+
+  public static async submitDuplicateReviewAsync(
+    id: string,
+    payload: {
+      target_id: string;
+      decision: 'CONFIRMED' | 'REJECTED';
+      primary_id?: string;
+      reason: string;
+      relation_type?: 'DUPLICATE' | 'RELATED' | 'UNRELATED';
+    }
+  ): Promise<any> {
+    const res = await api.post(`/grievances/${id}/duplicate-review`, payload);
+    return res.data;
   }
 
   // -------------------------------------------------------------------------
