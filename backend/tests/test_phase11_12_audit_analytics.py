@@ -47,23 +47,28 @@ def test_analytics_exact_compliance_mean_and_over_100_records(client, db_session
     assert empty_res.json()["resolution_sla_compliance_percent"] is None
     assert empty_res.json()["mean_resolution_time_hours"] is None
 
-    # 2. Exact Phase 12 fixture: 3 cases resolved in 2h, 4h, 9h against 6h target
+    # Exact Phase 12 fixture: 3 cases resolved in 2h, 4h, 9h against 6h target + Feedback CSAT
+    from app.models import Feedback
     t0 = datetime(2026, 3, 1, 10, 0, tzinfo=timezone.utc)
+    resolved_objs = []
     for idx, dur_h in enumerate([2, 4, 9]):
-        db_session.add(
-            Grievance(
-                grievance_code=f"GRV-AN-{idx}",
-                student_id=student.id,
-                title=f"Case {idx}",
-                description="Analytics test",
-                status="RESOLVED",
-                priority="HIGH",
-                created_at=t0,
-                sla_deadline=t0 + timedelta(hours=6),
-                resolved_at=t0 + timedelta(hours=dur_h),
-                updated_at=t0 + timedelta(hours=99),  # Later edit must NOT alter resolution time
-            )
+        g_obj = Grievance(
+            grievance_code=f"GRV-AN-{idx}",
+            student_id=student.id,
+            title=f"Case {idx}",
+            description="Analytics test",
+            status="RESOLVED",
+            priority="HIGH",
+            created_at=t0,
+            sla_deadline=t0 + timedelta(hours=6),
+            resolved_at=t0 + timedelta(hours=dur_h),
+            updated_at=t0 + timedelta(hours=99),  # Later edit must NOT alter resolution time
         )
+        db_session.add(g_obj)
+        resolved_objs.append(g_obj)
+    db_session.flush()
+    db_session.add(Feedback(grievance_id=resolved_objs[0].id, student_id=student.id, satisfaction_rating=5))
+    db_session.add(Feedback(grievance_id=resolved_objs[1].id, student_id=student.id, satisfaction_rating=3))
     # One extra open case must leave compliance and mean resolution time unchanged
     db_session.add(
         Grievance(
@@ -84,6 +89,8 @@ def test_analytics_exact_compliance_mean_and_over_100_records(client, db_session
     data = res.json()
     assert data["resolution_sla_compliance_percent"] == 66.67
     assert data["mean_resolution_time_hours"] == 5.0
+    assert data["csat_mean"] == 4.0
+    assert data["csat_count"] == 2
     assert data["total"] == 4
 
     # 3. Scale check > 100 records (add 101 more open cases -> total 105)

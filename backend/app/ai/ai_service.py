@@ -191,20 +191,24 @@ class OllamaClient:
 
         # 2. Fallback to local / remote Ollama instance
         try:
+            ollama_payload: Dict[str, Any] = {
+                "model": self.model,
+                "prompt": safe_prompt,
+                "system": system,
+                "stream": False,
+                "options": {
+                    "temperature": 0.1
+                },
+            }
+            if "json" in system.lower() or "json" in prompt.lower():
+                ollama_payload["format"] = "json"
+
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(settings.OLLAMA_TIMEOUT_SECONDS, connect=1.5)
             ) as client:
                 response = await client.post(
                     f"{self.base_url}/api/generate",
-                    json={
-                        "model": self.model,
-                        "prompt": safe_prompt,
-                        "system": system,
-                        "stream": False,
-                        "options": {
-                            "temperature": 0.1
-                        }
-                    }
+                    json=ollama_payload,
                 )
                 response.raise_for_status()
                 data = response.json()
@@ -325,7 +329,9 @@ Return ONLY valid JSON matching this exact schema with NO markdown codeblocks or
 
         for attempt in range(max_retries):
             try:
-                async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=1.5)) as client:
+                async with httpx.AsyncClient(
+                    timeout=httpx.Timeout(settings.OLLAMA_TIMEOUT_SECONDS, connect=1.5)
+                ) as client:
                     response = await client.post(
                         f"{self.base_url}/api/embeddings",
                         json={

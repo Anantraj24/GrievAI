@@ -35,8 +35,8 @@
 
 * 🧠 **Dual Intelligence Engine**:
   * **Probabilistic AI Layer (Ollama / Local LLMs)**: Natural language understanding (NLU), entity & severity extraction, multilingual support (English, Hindi, Hinglish), 1024-dim dense vector embeddings, and AI-assisted official response drafting.
-  * **Deterministic Rules Layer**: Safety keyword escalation (gas leak, harassment, electrical sparks), strict mathematical SLA deadline timers (12h–120h), and forward-only state machine transitions.
-  * **Graceful Offline Fallback**: If the local AI model is offline or unreachable, the system automatically falls back to deterministic rule routing without dropping user complaints.
+  * **Deterministic Rules Layer**: Priority rubric (`0.30 S* + 0.25 U* + 0.20 I* + 0.25 R*` with `R* >= 0.90` safety override), Figure 16 dual SLA clocks (`2/6/12/24h` first-response and `12/24/48/96h` resolution), confidence-gated routing (`0.80` default), and audited state transitions.
+  * **Graceful Offline Fallback**: Runs 100% locally on SQLite even when Ollama and PostgreSQL are unavailable.
 * 🔍 **pgvector Semantic Deduplication**: Instantly flags semantically identical complaints and groups recurring issues into high-level **Institutional Problem Clusters**.
 * 🛡️ **Role-Based Access Control (RBAC) & Security**:
   * Strict JWT authentication with scoped roles: **Student**, **Authority Officer**, and **Admin**.
@@ -193,22 +193,19 @@ Create your local `.env` configuration file from the template:
   cp .env.example .env
   ```
 
-> ⚙️ **Database Note**: By default, `.env` is configured to connect to PostgreSQL. If you want to run zero-setup local SQLite development without PostgreSQL, simply set in your `backend/.env`:
-> ```ini
-> DATABASE_URL=sqlite:///./grievai_dev.db
-> ENVIRONMENT=development
-> ```
+> **Database Note**: Set `DATABASE_URL=sqlite:///./grievai_offline.db` and `ENVIRONMENT=development` in `backend/.env` for zero-setup offline SQLite operation.
 
-#### 5. Seed the Database with Initial Data & Demo Accounts:
-Run the seed script to create all 23 database tables, initial categories, routing rules, SLA policies, and demo users:
+#### 5. Apply Migrations & Seed Initial Data:
 ```bash
+alembic upgrade head
 python seed.py
 ```
-*(You will see `[OK] Seeded Roles`, `[OK] Seeded Users`, `[OK] Seeded Categories`, etc.)*
 
-#### 6. Start the FastAPI Development Server:
+#### 6. Start the FastAPI Server (and Optional Worker):
 ```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
+# In a second terminal for 15-min clustering & SLA breach scans:
+python -m app.worker --interval-minutes 15
 ```
 
 - Backend API is live at: **`http://localhost:8000`**
@@ -318,61 +315,44 @@ The database comes pre-populated with accounts for testing every persona:
 GrievAI/
 ├── backend/                       # FastAPI Backend Service
 │   ├── app/
-│   │   ├── ai/                    # Ollama LLM & Vector Client & Prompts
-│   │   │   └── ai_service.py      # NLU extraction, embeddings, draft generator
-│   │   ├── api/                   # REST API Routers
-│   │   │   ├── admin.py           # Admin taxonomy & SLA governance
-│   │   │   ├── ai.py              # AI triage, duplicates, & drafts
-│   │   │   ├── analytics.py       # Institutional charts & SLA metrics
-│   │   │   ├── auth.py            # User registration, login, JWT
-│   │   │   ├── evidence.py        # File upload & download handlers
-│   │   │   ├── grievances.py      # Grievance CRUD & lifecycle
-│   │   │   └── notifications.py   # In-app notification queue
-│   │   ├── core/                  # Core App Config & Database Setup
-│   │   │   ├── config.py          # Pydantic Settings from .env
-│   │   │   ├── database.py        # SQLAlchemy engine & session factory
-│   │   │   └── security.py        # Password hashing & JWT tokens
-│   │   ├── models.py              # 23 SQLAlchemy Relational Entities
-│   │   ├── rules/                 # Deterministic Business Logic
-│   │   │   ├── escalation.py      # Automated SLA breach escalation
-│   │   │   ├── priority_engine.py # Safety keyword & impact scoring
-│   │   │   ├── routing_engine.py  # Department auto-assignment
-│   │   │   └── sla_calculator.py  # Mathematical SLA deadline rules
-│   │   ├── schemas/               # Pydantic Request/Response Models
-│   │   ├── services/              # Background AI workers & helpers
-│   │   └── main.py                # FastAPI Application Entrypoint
-│   ├── migrations/                # Alembic Migration Versions
-│   ├── tests/                     # Pytest Automated Test Suite
-│   ├── Dockerfile                 # Backend Container Definition
-│   ├── requirements.txt           # Python Dependencies
-│   └── seed.py                    # Database Seeder
+│   │   ├── ai/                    # LLM client (`ai_service.py`) & BGE-M3 similarity (`embeddings.py`)
+│   │   ├── api/                   # FastAPI REST routers (`auth.py`, `grievances.py`, `ai.py`, `evidence.py`, `notifications.py`, `admin.py`, `analytics.py`, `deps.py`)
+│   │   ├── core/                  # Config, DB engine, bcrypt/JWT security, rate limiter
+│   │   ├── rules/                 # Pure deterministic rules (`priority.py`, `routing.py`, `sla.py`, `state_machine.py`)
+│   │   ├── schemas/               # Pydantic request/response contracts
+│   │   ├── services/              # Workflows (`ai_tasks.py`, `routing_service.py`, `duplicate_service.py`, `institutional_service.py`, `sla_service.py`, `grievance_service.py`)
+│   │   ├── models.py              # SQLAlchemy ORM schema
+│   │   ├── worker.py              # Background clustering & SLA scan worker CLI
+│   │   └── main.py                # FastAPI application entrypoint
+│   ├── experiments/               # Reproducible evaluation runner, metrics & synthetic dataset
+│   ├── migrations/                # Alembic schema migration versions (`cd1346307e2b` .. `20261219_06`)
+│   ├── tests/                     # Pytest suite (unit, security, integration, Phase 01–13)
+│   ├── requirements.txt           # Python dependencies
+│   └── seed.py                    # Database seeder
 │
-├── frontend/                      # React 19 Single Page Application
+├── frontend/                      # React 19 + TypeScript + Vite Application
 │   ├── src/
-│   │   ├── components/            # Reusable UI Components & Modals
-│   │   ├── context/               # Auth & Global State Context
-│   │   ├── pages/                 # 30 Application Pages & Views
-│   │   │   ├── admin/             # Admin Control Center Views
-│   │   │   ├── authority/         # Authority Triage & Workspace Views
-│   │   │   └── student/           # Student Portal & Grievance Views
-│   │   ├── services/              # Axios API Client & Endpoints
-│   │   ├── types/                 # TypeScript Interface Definitions
-│   │   ├── App.tsx                # Main Router & Layout Scaffolding
-│   │   └── main.tsx               # Application Bootstrap
-│   ├── Dockerfile                 # Frontend Multi-stage Nginx Container
-│   ├── package.json               # Node.js Dependencies
-│   ├── tailwind.config.js         # Tailwind Design Tokens
-│   └── vite.config.ts             # Vite Build Configuration
+│   │   ├── api/                   # Configured Axios client
+│   │   ├── components/            # Layouts, PortalShell, UI primitives & grievance widgets
+│   │   ├── context/               # AuthContext & ToastContext
+│   │   ├── pages/
+│   │   │   ├── auth/              # Login, Register, NotFound
+│   │   │   ├── student/           # Student portal views
+│   │   │   ├── authority/         # Authority triage, workspace & duplicate review views
+│   │   │   └── admin/             # Admin users, departments, SLA, audit & analytics views
+│   │   ├── services/              # API client service layer
+│   │   ├── utils/                 # Shared user mapper & URL security helpers
+│   │   └── App.tsx                # Router & role guards
+│   └── package.json
 │
-├── docs/                          # Architecture & API References
-│   ├── API_REFERENCE.md           # Exhaustive API Endpoints Specification
-│   ├── ARCHITECTURE.md            # Topological Architecture Guide
-│   └── DEPLOYMENT_GUIDE.md        # Cloud Deployment Instructions
-│
-├── docker-compose.yml             # Local Multi-Container Compose Config
-├── docker-compose.prod.yml        # Production Compose Deployment
-├── DEPLOYMENT.md                  # Vercel, Render & Supabase Runbook
-└── README.md                      # Primary Documentation
+└── docs/                          # Guides, Runbooks, Architecture & Verification Evidence
+    ├── FULL_PROJECT_GUIDE_FOR_PRESENTATION.md
+    ├── PROJECT_STRUCTURE.md
+    ├── DEMO_RUNBOOK.md
+    ├── ARCHITECTURE.md
+    ├── API_REFERENCE.md
+    ├── FINAL_VERIFICATION.md
+    └── REPORT_ALIGNMENT.md
 ```
 
 ---
@@ -415,12 +395,16 @@ cd backend
 pytest -v
 ```
 
-### Frontend Code Quality & Linting
-Run the fast Oxlint linter and TypeScript type checker:
+### Frontend Code Quality, Typecheck, Tests & Build
 ```bash
 cd frontend
 npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
+
+See [DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md), [FULL_PROJECT_GUIDE_FOR_PRESENTATION.md](docs/FULL_PROJECT_GUIDE_FOR_PRESENTATION.md), and [FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md) for offline startup, presentation walkthrough, and verification results.
 
 ---
 

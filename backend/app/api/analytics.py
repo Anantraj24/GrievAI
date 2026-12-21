@@ -136,7 +136,7 @@ def get_dashboard_analytics(
     csat_ratings = []
     if grievance_ids:
         feedbacks = db.query(models.Feedback).filter(models.Feedback.grievance_id.in_(grievance_ids)).all()
-        csat_ratings = [float(f.rating) for f in feedbacks if f.rating is not None]
+        csat_ratings = [float(f.satisfaction_rating) for f in feedbacks if f.satisfaction_rating is not None]
     csat_mean: Optional[float] = (
         round(sum(csat_ratings) / len(csat_ratings), 2)
         if csat_ratings

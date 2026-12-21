@@ -1,162 +1,98 @@
 # GrievAI REST API Specification (v1)
 
-Base URL: `http://localhost:8000/api/v1`
+Base URL: `http://127.0.0.1:8000/api/v1`
 
 ---
 
 ## 1. Authentication Endpoints
 
 ### `POST /auth/register`
-Register a new student account.
-- **Request Body**:
-  ```json
-  {
-    "email": "student@example.com",
-    "password": "password123",
-    "full_name": "Alice Student"
-  }
-  ```
-- **Response (201 Created)**: User profile object.
+Register a new student account (`email`, `password`, `full_name`). Rejects weak/invalid inputs and duplicate emails.
 
 ### `POST /auth/login`
-Authenticate with email and password to receive a Bearer JWT.
-- **Request Body**:
-  ```json
-  {
-    "email": "student@example.com",
-    "password": "password123"
-  }
-  ```
-- **Response (200 OK)**:
-  ```json
-  {
-    "access_token": "eyJhbGciOi...",
-    "token_type": "bearer",
-    "role": "student",
-    "user_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-  }
-  ```
+Authenticate with `email` and `password` to receive a Bearer JWT (`access_token`, `token_type`, `role`, `user_id`).
+
+### `POST /auth/logout`
+Revoke the current JWT (`jti` recorded in `revoked_tokens`) so the token cannot be reused.
 
 ### `GET /auth/me`
-Retrieve authenticated user's profile and permissions.
-- **Headers**: `Authorization: Bearer <token>`
-- **Response (200 OK)**: Current user profile.
+Retrieve authenticated user's profile (`Authorization: Bearer <token>`).
 
 ---
 
 ## 2. Grievance Management Endpoints
 
 ### `POST /grievances`
-Create a new student grievance.
-- **Headers**: `Authorization: Bearer <token>`
-- **Request Body**:
-  ```json
-  {
-    "title": "Water leakage in Room 302",
-    "description": "Continuous water leaking from ceiling in block A room 302",
-    "location": "Hostel Block A, Room 302",
-    "is_anonymous": false
-  }
-  ```
-- **Response (201 Created)**: Created grievance with generated `grievance_code`.
+Submit a grievance (`title`, `description`, `location`, `incident_date`, `is_anonymous`, optional `category_id`/`subcategory_id`). Saves the grievance, unique `grievance_code`, two SLA deadlines (`first_response_deadline`, `sla_deadline`), initial `StatusHistory`, `PENDING` `AIAnalysis`, and `AuditLog` in one transaction.
 
 ### `GET /grievances`
-List grievances (students see their own; authorities see department queue; admins see all).
-- **Query Params**: `status`, `department_id`, `category_id`, `skip`, `limit`.
-- **Response (200 OK)**: Array of grievance objects.
+Paginated list scoped by role (`status`, `priority`, `department_id`, `category_id`, `search`, `page`, `page_size`).
 
 ### `GET /grievances/{id}`
-Retrieve full grievance details including status history, evidence, and comments.
+Full grievance details including internal-note filtering for students, timeline, evidence, feedback, routing metadata, and consistent `ai_analysis` breakdown.
 
 ### `POST /grievances/{id}/status`
-Transition grievance status (restricted to department authorities and admins).
-- **Request Body**:
-  ```json
-  {
-    "status": "RESOLVED",
-    "reason": "Replaced faulty pipe joint"
-  }
-  ```
+Execute a validated state-machine transition (`status`, `reason`). Records `resolved_at`, `reopened_at`, `sla_cycle`, `StatusHistory`, `AuditLog`, and deduplicated notifications.
+
+### `POST /grievances/{id}/assign`
+Assign case to an active `authority` or `admin` user (`assigned_to_user_id`, optional `department_id`, `notes`), validating department + assignee together.
+
+### `PATCH /grievances/{id}/triage-correction`
+Staff (`authority`/`admin`) correction of `category_id`, `subcategory_id`, `priority`, `assigned_department_id`, `assigned_to_user_id`, `reason`, and optional `expected_revision`. Locks `human_reviewed_at` and increments `input_revision` against stale AI overwrites.
 
 ### `POST /grievances/{id}/comments`
-Post a public message or internal note.
-- **Request Body**:
-  ```json
-  {
-    "content": "Plumber dispatched to location.",
-    "is_internal": false
-  }
-  ```
+Post a student-visible comment or internal staff note (`content`, `is_internal_only`). First public staff reply records `first_responded_at`.
 
 ### `POST /grievances/{id}/feedback`
-Submit student satisfaction rating upon case resolution.
-- **Request Body**:
-  ```json
-  {
-    "rating": 5,
-    "feedback_text": "Resolved very quickly, thank you!"
-  }
-  ```
+Owner-only 1–5 star rating (`rating`, `tags`, `feedback_text`) after resolution.
 
 ---
 
 ## 3. Evidence & File Upload Endpoints
 
 ### `POST /grievances/{id}/evidence`
-Upload and attach supporting documents or resolution proofs.
-- **Form Data**: `file` (Multipart), `is_resolution` (boolean).
-- **Supported Formats**: PDF, PNG, JPG, WEBP, DOCX (Max 10MB).
+Multipart upload (`file`, `is_resolution`). Validates extension, `<= 10 MB`, and magic bytes (PDF, PNG, JPG, WEBP, DOCX).
 
 ### `GET /grievances/{id}/evidence/{evidence_id}`
-Download evidence file with object-level IDOR validation.
+Authorized download with object-level ownership/department check and `X-Content-Type-Options: nosniff`.
 
 ---
 
-## 4. AI Intelligence Endpoints
+## 4. AI Intelligence & Duplicate Review Endpoints
 
 ### `GET /grievances/{id}/ai-analysis`
-Fetch structured NLU classification, confidence, entities, and safety flags.
+Latest structured AI analysis with `provider`, `model_name`, `model_version`, `fallback`, `fallback_reason`, `status`, `stage`, `scoring_breakdown`, and `priority_reasons`.
 
 ### `GET /grievances/{id}/related`
-Retrieve semantic duplicate candidates and historical similar cases.
+Semantic similarity search (`threshold` default `0.75`, `limit`, `candidate_limit`) scoped to authorized cases.
 
-### `POST /ai/analyze-preview`
-Real-time triage preview during grievance composition.
+### `GET /grievances/{id}/duplicate-evaluate?target_id=<uuid>`
+Evaluate contextual `DuplicateDecision` (`similarity_score`, `category_match`, `location_match`, `time_match`, `time_source`, `conflicts`, `missing_inputs`, `proposed_relation`) and existing `review_state`.
 
-### `POST /ai/draft-response`
-Generate empathetic, context-aware official response drafts for staff.
+### `POST /grievances/{id}/duplicate-review`
+Persistently `CONFIRMED` or `REJECTED` relation (`target_id`, `decision`, optional `primary_id`, `reason`, `relation_type`) with dual-case authorization and conflict protection, without erasing or closing either case.
+
+### `POST /grievances/{id}/response-draft`
+Generate tone-calibrated (`Formal`, `Empathetic`, `Direct`) staff response draft using prompt-isolated input.
 
 ---
 
 ## 5. In-App Notifications
 
-### `GET /notifications`
-List notifications for logged-in user with unread count.
-
-### `POST /notifications/{id}/read`
-Mark a specific notification as read.
-
-### `POST /notifications/read-all`
-Mark all notifications as read.
+- `GET /notifications` (`unread_only`, `limit`)
+- `POST /notifications/{id}/read`
+- `POST /notifications/read-all`
 
 ---
 
-## 6. Admin Center & Institutional Taxonomy
+## 6. Admin & Analytics Endpoints
 
-### `GET /admin/users`
-List users with role and department filters.
-
-### `POST /admin/users`
-Create administrative, authority, or staff accounts.
-
-### `GET /admin/departments` / `POST /admin/departments`
-Manage institutional departments.
-
-### `GET /admin/categories` / `POST /admin/categories`
-Manage grievance categories and subcategories.
-
-### `GET /admin/sla-rules` / `PUT /admin/sla-rules/{priority}`
-Configure target resolution hours by priority.
-
-### `GET /admin/institutional-issues`
-View automatically aggregated problem clusters and affected locations.
+- `GET /admin/users`, `POST /admin/users`, `PATCH /admin/users/{id}`
+- `GET /admin/departments`, `POST /admin/departments`, `PUT /admin/departments/{id}`
+- `GET /admin/categories`, `POST /admin/categories`
+- `GET /admin/sla-rules`, `PUT /admin/sla-rules/{priority}` (updates `hours`, `first_response_hours`, `auto_escalate_on_breach`)
+- `GET /admin/settings/routing-confidence`, `PUT /admin/settings/routing-confidence`
+- `GET /admin/institutional-issues`, `POST /admin/institutional-issues/discover`
+- `GET /admin/worker-runs`
+- `GET /admin/audit-logs` (`page`, `page_size`, `action`, `actor_role`, `search`)
+- `GET /analytics/dashboard` (`start_date`, `end_date`, `department_id`) — full-population event-based SLA compliance %, mean resolution hours (`resolved_at - created_at`), breach counts, escalation delay, notification delivery rate, and CSAT.

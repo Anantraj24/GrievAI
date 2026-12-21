@@ -1,16 +1,16 @@
 # GrievAI — Reproducible Research Evaluation Results
 
 > **Dataset:** `synthetic-eval-v1.0` (Synthetic demonstration dataset (not manually verified production labels))  
-> **Code Revision:** `3d5b75a`  
-> **Generated:** `2026-12-19T09:19:18.934110+00:00`  
+> **Code Revision:** `b1fb2e8`  
+> **Generated:** `2026-12-19T17:10:33.697997+00:00`  
 > **Note:** Legacy hardcoded benchmark claims (94.5% category F1, 99.2% safety recall, 100% duplicate detection) are archived as unverified in `docs/research_experiments_results.baseline.md`. All numbers below are computed from actual code execution.
 
 ---
 
 ## 1. Experiment 1 — Classification, Safety & Priority (Deterministic Rule Baseline)
 
-- **Policy Version:** `priority-v1.0` | **Samples:** `10` | **Mean Latency:** `0.008 ms`
-- **Live LLM NLU Status:** `UNAVAILABLE` (live_llm not requested)
+- **Policy Version:** `priority-v1.0` | **Samples:** `10` | **Mean Latency:** `0.011 ms`
+- **Live LLM NLU Status:** `COMPLETED` (executed)
 
 | Metric | Observed Value |
 |---|---:|
@@ -25,8 +25,8 @@
 
 ## 2. Experiment 2 — Recurring Issue Clustering (TF-IDF + DBSCAN) & Retrieval
 
-- **Policy Version:** `tfidf-dbscan-v1.0` | **Samples:** `10` | **Latency:** `23.446 ms`
-- **BGE-M3 Retrieval Status:** `UNAVAILABLE` (live_llm not requested)
+- **Policy Version:** `tfidf-dbscan-v1.0` | **Samples:** `10` | **Latency:** `24.673 ms`
+- **BGE-M3 Retrieval Status:** `COMPLETED` (None)
 
 | Metric | Observed Value |
 |---|---:|

@@ -1,8 +1,8 @@
 {
   "dataset_version": "synthetic-eval-v1.0",
   "provenance": "Synthetic demonstration dataset (not manually verified production labels)",
-  "code_revision": "3d5b75a",
-  "generated_at": "2026-12-19T09:19:18.934110+00:00",
+  "code_revision": "b1fb2e8",
+  "generated_at": "2026-12-19T17:10:33.697997+00:00",
   "experiments": {
     "experiment_1": {
       "policy_version": "priority-v1.0",
@@ -92,10 +92,175 @@
         "fpr": 0.0,
         "fnr": 0.0
       },
-      "mean_latency_ms": 0.008,
+      "mean_latency_ms": 0.011,
       "llm_nlu": {
-        "status": "UNAVAILABLE",
-        "reason": "live_llm not requested"
+        "status": "COMPLETED",
+        "failures": 0,
+        "category_metrics": {
+          "total": 10,
+          "correct": 5,
+          "accuracy": 0.5,
+          "macro_f1": 0.7904761904761906,
+          "macro_f1_classes_count": 5,
+          "per_class": {
+            "Academic Affairs": {
+              "support": 1,
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "Campus Safety & Harassment": {
+              "support": 2,
+              "tp": 1,
+              "fp": 0,
+              "fn": 1,
+              "precision": 1.0,
+              "recall": 0.5,
+              "f1": 0.6666666666666666
+            },
+            "Estate & Campus Facilities": {
+              "support": 5,
+              "tp": 1,
+              "fp": 1,
+              "fn": 4,
+              "precision": 0.5,
+              "recall": 0.2,
+              "f1": 0.2857142857142857
+            },
+            "Finance & Accounts": {
+              "support": 1,
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            },
+            "Hostel & Residence": {
+              "support": 0,
+              "tp": 0,
+              "fp": 4,
+              "fn": 0,
+              "precision": 0.0,
+              "recall": null,
+              "f1": 0.0
+            },
+            "IT & Digital Services": {
+              "support": 1,
+              "tp": 1,
+              "fp": 0,
+              "fn": 0,
+              "precision": 1.0,
+              "recall": 1.0,
+              "f1": 1.0
+            }
+          },
+          "confusion_matrix": {
+            "Academic Affairs": {
+              "Academic Affairs": 1,
+              "Campus Safety & Harassment": 0,
+              "Estate & Campus Facilities": 0,
+              "Finance & Accounts": 0,
+              "Hostel & Residence": 0,
+              "IT & Digital Services": 0
+            },
+            "Campus Safety & Harassment": {
+              "Academic Affairs": 0,
+              "Campus Safety & Harassment": 1,
+              "Estate & Campus Facilities": 1,
+              "Finance & Accounts": 0,
+              "Hostel & Residence": 0,
+              "IT & Digital Services": 0
+            },
+            "Estate & Campus Facilities": {
+              "Academic Affairs": 0,
+              "Campus Safety & Harassment": 0,
+              "Estate & Campus Facilities": 1,
+              "Finance & Accounts": 0,
+              "Hostel & Residence": 4,
+              "IT & Digital Services": 0
+            },
+            "Finance & Accounts": {
+              "Academic Affairs": 0,
+              "Campus Safety & Harassment": 0,
+              "Estate & Campus Facilities": 0,
+              "Finance & Accounts": 1,
+              "Hostel & Residence": 0,
+              "IT & Digital Services": 0
+            },
+            "Hostel & Residence": {
+              "Academic Affairs": 0,
+              "Campus Safety & Harassment": 0,
+              "Estate & Campus Facilities": 0,
+              "Finance & Accounts": 0,
+              "Hostel & Residence": 0,
+              "IT & Digital Services": 0
+            },
+            "IT & Digital Services": {
+              "Academic Affairs": 0,
+              "Campus Safety & Harassment": 0,
+              "Estate & Campus Facilities": 0,
+              "Finance & Accounts": 0,
+              "Hostel & Residence": 0,
+              "IT & Digital Services": 1
+            }
+          }
+        },
+        "predictions": [
+          {
+            "case_id": "EVAL-01",
+            "predicted_category": "Hostel & Residence",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-02",
+            "predicted_category": "Hostel & Residence",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-03",
+            "predicted_category": "Hostel & Residence",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-04",
+            "predicted_category": "Campus Safety & Harassment",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-05",
+            "predicted_category": "Estate & Campus Facilities",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-06",
+            "predicted_category": "IT & Digital Services",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-07",
+            "predicted_category": "Estate & Campus Facilities",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-08",
+            "predicted_category": "Academic Affairs",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-09",
+            "predicted_category": "Finance & Accounts",
+            "fallback": false
+          },
+          {
+            "case_id": "EVAL-10",
+            "predicted_category": "Hostel & Residence",
+            "fallback": false
+          }
+        ]
       },
       "predictions": [
         {
@@ -107,7 +272,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'no water'."
           ],
-          "latency_ms": 0.018
+          "latency_ms": 0.024
         },
         {
           "case_id": "EVAL-02",
@@ -118,7 +283,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'water outage'."
           ],
-          "latency_ms": 0.011
+          "latency_ms": 0.017
         },
         {
           "case_id": "EVAL-03",
@@ -129,7 +294,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'water outage'."
           ],
-          "latency_ms": 0.007
+          "latency_ms": 0.011
         },
         {
           "case_id": "EVAL-04",
@@ -140,7 +305,7 @@
           "reasons": [
             "Contains critical safety-related keyword: 'ragging'."
           ],
-          "latency_ms": 0.002
+          "latency_ms": 0.003
         },
         {
           "case_id": "EVAL-05",
@@ -151,7 +316,7 @@
           "reasons": [
             "Contains critical safety-related keyword: 'gas leak'."
           ],
-          "latency_ms": 0.003
+          "latency_ms": 0.005
         },
         {
           "case_id": "EVAL-06",
@@ -162,7 +327,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'wifi outage'."
           ],
-          "latency_ms": 0.007
+          "latency_ms": 0.01
         },
         {
           "case_id": "EVAL-07",
@@ -173,7 +338,7 @@
           "reasons": [
             "Standard grievance policy triage."
           ],
-          "latency_ms": 0.011
+          "latency_ms": 0.015
         },
         {
           "case_id": "EVAL-08",
@@ -184,7 +349,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'exam'."
           ],
-          "latency_ms": 0.005
+          "latency_ms": 0.006
         },
         {
           "case_id": "EVAL-09",
@@ -195,7 +360,7 @@
           "reasons": [
             "Urgent operational keyword identified: 'fee penalty'."
           ],
-          "latency_ms": 0.005
+          "latency_ms": 0.007
         },
         {
           "case_id": "EVAL-10",
@@ -206,7 +371,7 @@
           "reasons": [
             "Standard maintenance infrastructure keyword matched: 'door lock'."
           ],
-          "latency_ms": 0.008
+          "latency_ms": 0.013
         }
       ]
     },
@@ -243,10 +408,10 @@
         "recall": 0.0,
         "f1": 0.0
       },
-      "latency_ms": 23.446,
+      "latency_ms": 24.673,
       "bge_m3_retrieval": {
-        "status": "UNAVAILABLE",
-        "reason": "live_llm not requested"
+        "status": "COMPLETED",
+        "reason": null
       }
     },
     "experiment_3": {

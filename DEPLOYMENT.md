@@ -35,7 +35,7 @@ This guide covers deploying the GrievAI full-stack application (FastAPI backend 
 Your Supabase PostgreSQL instance is already configured with `pgvector` enabled and all 24 database tables migrated.
 
 - **Connection Pooler URL**: 
-  `postgresql+psycopg://postgres.pwaczzkywwwfrohzzkjl:YOUR_PASSWORD@aws-0-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require`
+  `postgresql+psycopg://<db-user>:<db-password>@<postgres-host>:5432/postgres?sslmode=require`
 
 ---
 
@@ -48,7 +48,8 @@ Your Supabase PostgreSQL instance is already configured with `pgvector` enabled 
    - **Runtime**: Python 3
    - **Root Directory**: `backend`
    - **Build Command**: `pip install -r requirements.txt`
-   - **Start Command**: `alembic upgrade head && gunicorn -w 2 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:$PORT`
+   - **Start Command**: `alembic upgrade head && gunicorn -w 2 -k uvicorn.workers.UvicornWorker app.main:app --bind 0.0.0.0:$PORT` (or `bash entrypoint.sh`, which runs `alembic upgrade head` fail-fast once before launching Gunicorn workers)
+   - **Background Worker Command**: `python -m app.worker --interval-minutes 15` (runs TF-IDF + DBSCAN clustering and SLA scans in a dedicated worker process)
 4. Set Environment Variables in Render:
    | Variable | Value / Description |
    | :--- | :--- |
@@ -124,7 +125,7 @@ Services will be available at:
 - [x] **CORS Origin Whitelisting**: Strict origin checking via `CORS_ORIGINS`.
 - [x] **Security Headers**: HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`.
 - [x] **Adversarial Prompt Injection Defense**: Pre-flight regex filtering on LLM inputs.
-- [x] **Deterministic Safety Fallback**: Safety/harassment alerts auto-escalate to `CRITICAL` (4h SLA) even if AI is offline.
+- [x] **Deterministic Safety Fallback**: Safety/harassment alerts trigger `CRITICAL` (`2h` first-response / `12h` resolution SLA) even if AI is offline.
 - [x] **Database SSL**: All Supabase connections enforced with `sslmode=require`.
 - [x] **Rate Limiting**: Configured on `/api/v1/auth/login` to thwart brute-force attacks.
 - [x] **Health Check Telemetry**: Live database ping on `/health`.
