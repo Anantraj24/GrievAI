@@ -11,7 +11,10 @@
   - Added `20261222_02_tamper_evident_audit_chain` Alembic migration backfilling historical rows cleanly (`grievai_offline.db` verified `valid: true`, 2 entries).
   - Exposed `GET /api/v1/admin/audit-logs/verify` and updated `AdminAuditLogs.tsx` with integrity verification UI and explicit threat model disclosure.
   - Verified with `test_phase02_audit_integrity.py` + `test_phase11_12_audit_analytics.py` (`6 passed`) and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
-- [ ] **Phase 3 — Administrative Analytics**
+- [x] **Phase 3 — Administrative Analytics**
+  - Upgraded `GET /api/v1/analytics/dashboard` (`backend/app/api/analytics.py`) with daily & monthly submitted vs resolved series, `7d`/`30d`/`90d`/`1y`/`all` period filtering, per-department average resolution speed & workload (`total_count`, `pending_count`, `overdue_count`, `resolution_rate_percent`), and DB-queried `recurring_clusters`.
+  - Updated `frontend/src/pages/admin/AdminAnalytics.tsx` to render 100% live DB queries with daily/monthly chart toggle, weekly/monthly/quarterly/annual filters, department performance table & workload charts, cluster cards, and loading/empty/error states without hardcoded fallback numbers.
+  - Verified with `test_phase03_analytics_api.py` + `test_phase11_12_audit_analytics.py` (`3 passed`) and frontend `lint` (0 warnings) / `typecheck` / `build` / `vitest` (`10 passed`).
 - [ ] **Phase 4 — Multilingual AI and Priority Improvements**
 - [ ] **Phase 5 — Duplicate Detection and Complaint Clustering**
 - [ ] **Phase 6 — Reproducible Research Experiments (A–E)**

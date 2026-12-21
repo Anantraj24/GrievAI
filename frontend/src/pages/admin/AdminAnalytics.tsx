@@ -14,63 +14,89 @@ import {
   CartesianGrid,
   Legend,
 } from 'recharts';
+import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/AdminLayout';
 import { api } from '../../api/api';
-import { GrievanceService } from '../../services/grievanceService';
-import { Grievance } from '../../types';
 import { SummaryStrip } from '../../components/ui/Panel';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
+import { EmptyState } from '../../components/common/EmptyState';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 const CHART_COLORS = ['#1B439B', '#0F5E59', '#9A4D06', '#166534', '#991B1B', '#4E5D73'];
 
+type PeriodOption = '7d' | '30d' | '90d' | '1y' | 'all';
+
+interface DepartmentMetric {
+  department_id: string | null;
+  department: string;
+  total_count: number;
+  pending_count: number;
+  overdue_count: number;
+  resolved_count: number;
+  sla_on_time_count: number;
+  sla_breached_count: number;
+  avg_resolution_hours: number | null;
+  resolution_rate_percent: number | null;
+}
+
+interface DashboardAnalyticsPayload {
+  total: number;
+  pending_count: number;
+  overdue_count: number;
+  resolved_count: number;
+  resolution_rate_percent: number | null;
+  mean_resolution_time_hours: number | null;
+  sla_breaches: number;
+  clusters_count: number;
+  daily_series: Array<{ date: string; submitted: number; resolved: number }>;
+  monthly_series: Array<{ month: string; submitted: number; resolved: number }>;
+  category_breakdown: Record<string, number>;
+  department_metrics: DepartmentMetric[];
+  recurring_clusters: Array<{
+    id: string;
+    title: string;
+    status: string;
+    category: string;
+    related_grievance_count: number;
+    distinct_reporters_count: number;
+    affected_locations: string[];
+  }>;
+  csat_mean: number | null;
+  csat_count: number;
+}
+
 const AdminAnalytics: React.FC = () => {
-  useDocumentTitle('Systemic Institutional Analytics', 'Cross-department caseload, SLA fidelity, and category trends.');
-  const [timeRange, setTimeRange] = useState<'30d' | '90d' | '1y'>('30d');
-  const [grievances, setGrievances] = useState<Grievance[]>([]);
-  const [totalDockets, setTotalDockets] = useState<number>(0);
-  const [avgResolutionTime, setAvgResolutionTime] = useState<string>('—');
-  const [slaBreaches, setSlaBreaches] = useState<number>(0);
+  useDocumentTitle(
+    'Systemic Institutional Analytics',
+    'Database-backed caseload, daily trends, department resolution times, and recurring clusters.'
+  );
+  const [period, setPeriod] = useState<PeriodOption>('30d');
+  const [seriesMode, setSeriesMode] = useState<'daily' | 'monthly'>('daily');
+  const [data, setData] = useState<DashboardAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [referenceNow] = useState(() => Date.now());
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const selectPeriod = (next: PeriodOption) => {
+    setLoading(true);
+    setErrorMsg(null);
+    setPeriod(next);
+  };
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      GrievanceService.getAllAsync(),
-      api.get('/analytics/dashboard').catch(() => null),
-    ])
-      .then(([{ items }, dashRes]) => {
+    api
+      .get('/analytics/dashboard', { params: { period } })
+      .then((res) => {
         if (cancelled) return;
-        setGrievances(items);
-
-        const liveTotal = dashRes?.data?.total_grievances ?? dashRes?.data?.total;
-        setTotalDockets(liveTotal !== undefined ? Number(liveTotal) : items.length);
-
-        const breaches =
-          dashRes?.data?.sla_breaches ?? items.filter((g) => g.slaBreached).length;
-        setSlaBreaches(Number(breaches));
-
-        const avgHours =
-          dashRes?.data?.avg_resolution_time_hours ?? dashRes?.data?.avg_resolution_hours;
-        if (avgHours !== undefined && avgHours !== null && Number(avgHours) > 0) {
-          const hrs = Number(avgHours);
-          setAvgResolutionTime(hrs < 1 ? '< 1h' : `${hrs.toFixed(1)}h`);
-        } else {
-          const resolvedList = items.filter((g) => g.status === 'resolved' || g.status === 'closed');
-          if (resolvedList.length > 0) {
-            const avg =
-              resolvedList.reduce(
-                (sum, g) =>
-                  sum +
-                  Math.max(0, (new Date(g.updatedAt).getTime() - new Date(g.createdAt).getTime()) / 3600000),
-                0
-              ) / resolvedList.length;
-            setAvgResolutionTime(avg < 1 ? '< 1h' : `${avg.toFixed(1)}h`);
-          } else {
-            setAvgResolutionTime('—');
-          }
-        }
+        setData(res.data as DashboardAnalyticsPayload);
+        setErrorMsg(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setData(null);
+        setErrorMsg('Unable to load live database analytics from /api/v1/analytics/dashboard.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -78,77 +104,41 @@ const AdminAnalytics: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [period, refreshTick]);
 
-  const windowDays = timeRange === '30d' ? 30 : timeRange === '90d' ? 90 : 365;
-  const cutoffTs = referenceNow - windowDays * 24 * 3600 * 1000;
-  const windowedGrievances = grievances.filter((g) => {
-    const ts = new Date(g.createdAt).getTime();
-    return Number.isNaN(ts) || ts >= cutoffTs;
-  });
+  const trendSeries =
+    seriesMode === 'daily'
+      ? (data?.daily_series ?? []).map((d) => ({
+          label: d.date.slice(5),
+          submitted: d.submitted,
+          resolved: d.resolved,
+        }))
+      : (data?.monthly_series ?? []).map((m) => ({
+          label: m.month,
+          submitted: m.submitted,
+          resolved: m.resolved,
+        }));
 
-  const resolvedCount = windowedGrievances.filter(
-    (g) => g.status === 'resolved' || g.status === 'closed'
-  ).length;
-  const windowedTotal = windowedGrievances.length;
-  const resolutionRate =
-    windowedTotal > 0 ? `${Math.round((resolvedCount / windowedTotal) * 100)}%` : '—';
+  const categoryDistribution = Object.entries(data?.category_breakdown ?? {}).map(
+    ([name, value], idx) => ({
+      name,
+      value,
+      color: CHART_COLORS[idx % CHART_COLORS.length],
+    })
+  );
 
-  // Build Category Distribution from windowed grievances
-  const catCounts = new Map<string, number>();
-  windowedGrievances.forEach((g) => {
-    const key = g.category || 'General';
-    catCounts.set(key, (catCounts.get(key) || 0) + 1);
-  });
-  const categoryDistribution = Array.from(catCounts.entries()).map(([name, value], idx) => ({
-    name,
-    value,
-    color: CHART_COLORS[idx % CHART_COLORS.length],
+  const departmentChartData = (data?.department_metrics ?? []).map((d) => ({
+    department: d.department.length > 16 ? `${d.department.slice(0, 14)}…` : d.department,
+    avgHours: d.avg_resolution_hours ?? 0,
+    pending: d.pending_count,
+    overdue: d.overdue_count,
+    workload: d.total_count,
   }));
 
-  // Build Department SLA breakdown from windowed grievances
-  const deptMap = new Map<string, { onTime: number; breached: number }>();
-  windowedGrievances.forEach((g) => {
-    const dept = g.department || 'General';
-    const current = deptMap.get(dept) || { onTime: 0, breached: 0 };
-    if (g.slaBreached) current.breached += 1;
-    else current.onTime += 1;
-    deptMap.set(dept, current);
-  });
-  const slaPerformanceData = Array.from(deptMap.entries()).map(([department, counts]) => ({
-    department: department.length > 16 ? `${department.slice(0, 14)}…` : department,
-    onTime: counts.onTime,
-    breached: counts.breached,
-  }));
-
-  // Group windowed grievances by month/date bucket
-  const monthBuckets = new Map<string, { received: number; resolved: number }>();
-  windowedGrievances.forEach((g) => {
-    const dt = new Date(g.createdAt);
-    const label = Number.isNaN(dt.getTime())
-      ? 'Unknown'
-      : dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
-    const curr = monthBuckets.get(label) || { received: 0, resolved: 0 };
-    curr.received += 1;
-    if (g.status === 'resolved' || g.status === 'closed') curr.resolved += 1;
-    monthBuckets.set(label, curr);
-  });
-  const trendData = Array.from(monthBuckets.entries()).map(([month, data]) => ({
-    month,
-    ...data,
-  }));
-
-  // Sentiment breakdown from live triage
-  const sentimentCounts = new Map<string, number>();
-  windowedGrievances.forEach((g) => {
-    const s = g.aiAnalysis?.sentiment || 'Neutral';
-    sentimentCounts.set(s, (sentimentCounts.get(s) || 0) + 1);
-  });
-  const sentimentData = Array.from(sentimentCounts.entries()).map(([name, count], idx) => ({
-    name,
-    count,
-    color: CHART_COLORS[idx % CHART_COLORS.length],
-  }));
+  const avgSpeedDisplay =
+    data?.mean_resolution_time_hours != null ? `${data.mean_resolution_time_hours.toFixed(1)}h` : '—';
+  const resolutionRateDisplay =
+    data?.resolution_rate_percent != null ? `${data.resolution_rate_percent.toFixed(1)}%` : '—';
 
   return (
     <AdminLayout>
@@ -157,77 +147,131 @@ const AdminAnalytics: React.FC = () => {
           <div>
             <h1>Systemic Institutional Analytics</h1>
             <p className="text-sm text-muted mt-1">
-              Live caseload metrics, department SLA performance, and tone distribution.
+              Live database metrics: daily intake vs resolution, department resolution speeds, workload, and clusters.
             </p>
           </div>
 
-          <div
-            role="group"
-            aria-label="Reporting window"
-            className="inline-flex items-center gap-1 bg-surface p-1 rounded-control border border-line self-start sm:self-auto"
-          >
-            {(['30d', '90d', '1y'] as const).map((range) => (
-              <button
-                key={range}
-                type="button"
-                aria-pressed={timeRange === range}
-                onClick={() => setTimeRange(range)}
-                className={`px-3 py-1.5 rounded-tag text-xs font-medium transition-colors ${timeRange === range
-                  ? 'bg-admin text-surface'
-                  : 'text-muted hover:text-ink'
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Chart granularity"
+              className="inline-flex items-center gap-1 bg-surface p-1 rounded-control border border-line"
+            >
+              {(['daily', 'monthly'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={seriesMode === mode}
+                  onClick={() => setSeriesMode(mode)}
+                  className={`px-2.5 py-1 rounded-tag text-xs font-medium capitalize transition-colors ${
+                    seriesMode === mode ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
                   }`}
-              >
-                {range === '30d' ? '30 days' : range === '90d' ? 'Quarter' : 'Annual'}
-              </button>
-            ))}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+
+            <div
+              role="group"
+              aria-label="Reporting window"
+              className="inline-flex items-center gap-1 bg-surface p-1 rounded-control border border-line"
+            >
+              {(
+                [
+                  { key: '7d', label: 'Weekly (7d)' },
+                  { key: '30d', label: 'Monthly (30d)' },
+                  { key: '90d', label: 'Quarter' },
+                  { key: '1y', label: 'Annual' },
+                  { key: 'all', label: 'All time' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  aria-pressed={period === opt.key}
+                  onClick={() => selectPeriod(opt.key)}
+                  className={`px-3 py-1.5 rounded-tag text-xs font-medium transition-colors ${
+                    period === opt.key
+                      ? 'bg-admin text-surface'
+                      : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        <SummaryStrip
-          items={[
-            {
-              label: 'Total dockets',
-              value: timeRange === '30d' ? windowedTotal : totalDockets,
-              note: `${resolutionRate} resolved in window`,
-            },
-            {
-              label: 'Mean resolution speed',
-              value: avgResolutionTime,
-              tone: 'warning',
-              note: 'Across resolved cases',
-            },
-            {
-              label: 'Resolved cases',
-              value: resolvedCount,
-              tone: 'success',
-              note: 'Completed closures',
-            },
-            {
-              label: 'SLA breaches',
-              value: slaBreaches,
-              tone: slaBreaches > 0 ? 'danger' : 'default',
-              note: 'Open or escalated breaches',
-            },
-          ]}
-        />
-
         {loading ? (
-          <LoadingSkeleton rows={5} />
+          <LoadingSkeleton rows={6} />
+        ) : errorMsg ? (
+          <EmptyState
+            title="Live analytics unavailable"
+            description={errorMsg}
+            actionText="Retry query"
+            onAction={() => {
+              setLoading(true);
+              setErrorMsg(null);
+              setRefreshTick((t) => t + 1);
+            }}
+          />
+        ) : !data || data.total === 0 ? (
+          <EmptyState
+            title="No grievances recorded in this reporting window"
+            description="Submit or widen the reporting window (e.g. All time) to inspect live institutional metrics."
+            actionText="Show all time"
+            onAction={() => selectPeriod('all')}
+          />
         ) : (
           <>
+            <SummaryStrip
+              items={[
+                {
+                  label: 'Total dockets',
+                  value: data.total,
+                  note: `${resolutionRateDisplay} resolution rate`,
+                },
+                {
+                  label: 'Pending / Overdue',
+                  value: `${data.pending_count} / ${data.overdue_count}`,
+                  tone: data.overdue_count > 0 ? 'danger' : 'warning',
+                  note: `${data.sla_breaches} total SLA breaches`,
+                },
+                {
+                  label: 'Mean resolution speed',
+                  value: avgSpeedDisplay,
+                  tone: 'default',
+                  note: `${data.resolved_count} resolved dockets`,
+                },
+                {
+                  label: 'Recurring clusters',
+                  value: data.clusters_count,
+                  tone: data.clusters_count > 0 ? 'warning' : 'default',
+                  note:
+                    data.csat_count > 0 && data.csat_mean != null
+                      ? `Survey CSAT: ${data.csat_mean}/5 (${data.csat_count})`
+                      : 'No feedback ratings yet',
+                },
+              ]}
+            />
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-8 bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-semibold text-ink">
-                    Grievance intake vs resolution by period
+                    {seriesMode === 'daily'
+                      ? 'Daily submitted vs resolved complaints'
+                      : 'Monthly submitted vs resolved complaints'}
                   </h2>
-                  <span className="text-xs text-muted">Case count</span>
+                  <span className="text-xs text-muted">UTC database count</span>
                 </div>
                 <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={trendData}>
+                    <AreaChart data={trendSeries}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#D4DCE6" vertical={false} />
-                      <XAxis dataKey="month" stroke="#4E5D73" fontSize={12} />
+                      <XAxis dataKey="label" stroke="#4E5D73" fontSize={11} />
                       <YAxis stroke="#4E5D73" fontSize={12} allowDecimals={false} />
                       <Tooltip
                         contentStyle={{
@@ -240,7 +284,7 @@ const AdminAnalytics: React.FC = () => {
                       <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                       <Area
                         type="monotone"
-                        dataKey="received"
+                        dataKey="submitted"
                         stroke="#1B439B"
                         fill="#E9EFFC"
                         name="Submitted"
@@ -303,13 +347,37 @@ const AdminAnalytics: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-7 bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
+              <div className="lg:col-span-6 bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
                 <h2 className="text-base font-semibold text-ink">
-                  Department SLA compliance count
+                  Average resolution time by department (hours)
                 </h2>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={slaPerformanceData}>
+                    <BarChart data={departmentChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#D4DCE6" vertical={false} />
+                      <XAxis dataKey="department" stroke="#4E5D73" fontSize={11} />
+                      <YAxis stroke="#4E5D73" fontSize={12} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#FCFDFE',
+                          borderColor: '#D4DCE6',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar dataKey="avgHours" fill="#1B439B" radius={[4, 4, 0, 0]} name="Avg resolution (h)" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
+                <h2 className="text-base font-semibold text-ink">
+                  Department workload (pending vs overdue)
+                </h2>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={departmentChartData}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#D4DCE6" vertical={false} />
                       <XAxis dataKey="department" stroke="#4E5D73" fontSize={11} />
                       <YAxis stroke="#4E5D73" fontSize={12} allowDecimals={false} />
@@ -322,37 +390,85 @@ const AdminAnalytics: React.FC = () => {
                         }}
                       />
                       <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar dataKey="onTime" fill="#166534" radius={[4, 4, 0, 0]} name="Within SLA" />
-                      <Bar dataKey="breached" fill="#991B1B" radius={[4, 4, 0, 0]} name="Breached" />
+                      <Bar dataKey="pending" fill="#9A4D06" radius={[4, 4, 0, 0]} name="Pending" />
+                      <Bar dataKey="overdue" fill="#991B1B" radius={[4, 4, 0, 0]} name="Overdue" />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
+            </div>
 
-              <div className="lg:col-span-5 bg-surface border border-line rounded-panel p-5 flex flex-col gap-4">
-                <h2 className="text-base font-semibold text-ink">Intake tone breakdown</h2>
-                <div className="flex flex-col gap-3.5 justify-center flex-1">
-                  {sentimentData.map((s) => {
-                    const pct =
-                      grievances.length > 0 ? Math.round((s.count / grievances.length) * 100) : 0;
-                    return (
-                      <div key={s.name} className="flex flex-col gap-1.5 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="text-ink font-medium">{s.name}</span>
-                          <span className="font-mono text-muted tabular-nums">
-                            {s.count} ({pct}%)
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 bg-surface border border-line rounded-panel overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-line bg-subtle/40">
+                  <h2 className="text-sm font-semibold text-ink">Department performance table</h2>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-line bg-canvas text-muted font-medium">
+                        <th className="py-2.5 px-4">Department</th>
+                        <th className="py-2.5 px-3 text-right">Total</th>
+                        <th className="py-2.5 px-3 text-right">Pending</th>
+                        <th className="py-2.5 px-3 text-right">Overdue</th>
+                        <th className="py-2.5 px-3 text-right">Res. rate</th>
+                        <th className="py-2.5 px-4 text-right">Avg speed</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {(data.department_metrics ?? []).map((dept) => (
+                        <tr key={dept.department} className="hover:bg-subtle/30">
+                          <td className="py-2.5 px-4 font-medium text-ink">{dept.department}</td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums">{dept.total_count}</td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums">{dept.pending_count}</td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-status-danger">
+                            {dept.overdue_count}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                            {dept.resolution_rate_percent != null ? `${dept.resolution_rate_percent}%` : '—'}
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono tabular-nums">
+                            {dept.avg_resolution_hours != null ? `${dept.avg_resolution_hours.toFixed(1)}h` : '—'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-surface border border-line rounded-panel p-5 flex flex-col gap-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-ink">Recurring complaint clusters</h2>
+                  <Link to="/admin/issues" className="text-xs font-medium text-admin hover:underline">
+                    Manage clusters
+                  </Link>
+                </div>
+                {data.recurring_clusters.length === 0 ? (
+                  <p className="text-xs text-muted py-4">
+                    No recurring clusters detected in this period (requires at least 3 related complaints in the same category and block).
+                  </p>
+                ) : (
+                  <div className="flex flex-col gap-2.5">
+                    {data.recurring_clusters.map((c) => (
+                      <Link
+                        key={c.id}
+                        to={`/admin/issues/${c.id}`}
+                        className="p-3 rounded-control bg-canvas border border-line hover:bg-subtle/40 transition-colors flex flex-col gap-1"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-ink truncate">{c.title}</span>
+                          <span className="font-mono text-admin shrink-0">
+                            {c.related_grievance_count} cases
                           </span>
                         </div>
-                        <div className="w-full h-2 bg-subtle rounded-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full"
-                            style={{ width: `${pct}%`, backgroundColor: s.color }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                        <span className="text-[11px] text-muted">
+                          {c.category} · {c.distinct_reporters_count} reporters
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </>

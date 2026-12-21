@@ -1,8 +1,8 @@
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
 import uuid
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from . import deps
@@ -20,6 +20,7 @@ def _to_utc(dt: Optional[datetime]) -> Optional[datetime]:
 @router.get("/dashboard", response_model=Dict[str, Any])
 def get_dashboard_analytics(
     *,
+    period: Optional[str] = Query(None, pattern="^(7d|30d|90d|1y|weekly|monthly|all)$"),
     start_date: Optional[datetime] = Query(None),
     end_date: Optional[datetime] = Query(None),
     department_id: Optional[uuid.UUID] = Query(None),
@@ -27,9 +28,18 @@ def get_dashboard_analytics(
     current_user: models.User = Depends(deps.require_role(["authority", "admin"])),
 ) -> Any:
     """
-    Server-side event-based analytics for the full authorized population and optional date range.
+    Server-side event-based analytics for the full authorized population and optional window.
+    Provides daily submitted vs resolved counts, department average resolution time & workload,
+    pending/overdue counts, resolution rate, category breakdown, and recurring clusters.
     """
     role_name = deps.get_user_role(current_user, default="authority")
+    now_utc = datetime.now(timezone.utc)
+
+    effective_start = _to_utc(start_date)
+    if effective_start is None and period and period != "all":
+        days_map = {"7d": 7, "weekly": 7, "30d": 30, "monthly": 30, "90d": 90, "1y": 365}
+        if period in days_map:
+            effective_start = now_utc - timedelta(days=days_map[period])
 
     base_query = db.query(models.Grievance)
     if role_name == "authority" and current_user.department_id:
@@ -37,8 +47,8 @@ def get_dashboard_analytics(
     elif department_id is not None:
         base_query = base_query.filter(models.Grievance.assigned_department_id == department_id)
 
-    if start_date is not None:
-        base_query = base_query.filter(models.Grievance.created_at >= _to_utc(start_date))
+    if effective_start is not None:
+        base_query = base_query.filter(models.Grievance.created_at >= effective_start)
     if end_date is not None:
         base_query = base_query.filter(models.Grievance.created_at <= _to_utc(end_date))
 
@@ -46,17 +56,69 @@ def get_dashboard_analytics(
     grievance_ids = [g.id for g in grievances]
     total_count = len(grievances)
 
+    terminal_statuses = {"RESOLVED", "CLOSED", "REJECTED"}
+    resolved_statuses = {"RESOLVED", "CLOSED"}
+
     status_breakdown: Dict[str, int] = {}
     priority_breakdown: Dict[str, int] = {}
+    category_breakdown: Dict[str, int] = {}
+    daily_buckets: Dict[str, Dict[str, int]] = {}
+    monthly_buckets: Dict[str, Dict[str, int]] = {}
+
+    pending_count = 0
+    overdue_count = 0
+    resolved_total_count = 0
+
     for g in grievances:
-        status_breakdown[g.status] = status_breakdown.get(g.status, 0) + 1
+        status_key = g.status or "SUBMITTED"
+        status_breakdown[status_key] = status_breakdown.get(status_key, 0) + 1
         pkey = g.priority or "Unassigned"
         priority_breakdown[pkey] = priority_breakdown.get(pkey, 0) + 1
+        cat_name = g.category.name if g.category else "Uncategorized"
+        category_breakdown[cat_name] = category_breakdown.get(cat_name, 0) + 1
+
+        c_at = _to_utc(g.created_at)
+        r_at = _to_utc(g.resolved_at)
+        dl_at = _to_utc(g.sla_deadline)
+
+        if status_key not in terminal_statuses:
+            pending_count += 1
+            if dl_at is not None and now_utc > dl_at:
+                overdue_count += 1
+        if status_key in resolved_statuses:
+            resolved_total_count += 1
+
+        if c_at is not None:
+            d_key = c_at.strftime("%Y-%m-%d")
+            daily_buckets.setdefault(d_key, {"submitted": 0, "resolved": 0})["submitted"] += 1
+            m_key = c_at.strftime("%Y-%m")
+            monthly_buckets.setdefault(m_key, {"submitted": 0, "resolved": 0})["submitted"] += 1
+        if r_at is not None and status_key in resolved_statuses:
+            rd_key = r_at.strftime("%Y-%m-%d")
+            daily_buckets.setdefault(rd_key, {"submitted": 0, "resolved": 0})["resolved"] += 1
+            rm_key = r_at.strftime("%Y-%m")
+            monthly_buckets.setdefault(rm_key, {"submitted": 0, "resolved": 0})["resolved"] += 1
+
+    # Fill continuous dates when a bounded period (7d/30d) is selected
+    if period in {"7d", "weekly", "30d", "monthly"} and effective_start is not None:
+        span_days = 7 if period in {"7d", "weekly"} else 30
+        for offset in range(span_days + 1):
+            day_str = (now_utc - timedelta(days=offset)).strftime("%Y-%m-%d")
+            daily_buckets.setdefault(day_str, {"submitted": 0, "resolved": 0})
+
+    daily_series: List[Dict[str, Any]] = [
+        {"date": d_key, "submitted": vals["submitted"], "resolved": vals["resolved"]}
+        for d_key, vals in sorted(daily_buckets.items())
+    ]
+    monthly_series: List[Dict[str, Any]] = [
+        {"month": m_key, "submitted": vals["submitted"], "resolved": vals["resolved"]}
+        for m_key, vals in sorted(monthly_buckets.items())
+    ]
 
     # Eligible resolutions: must have resolved_at (distinct from administrative closure/cancellation)
     eligible_resolutions = [
         g for g in grievances
-        if g.resolved_at is not None and g.created_at is not None and g.status in {"RESOLVED", "CLOSED"}
+        if g.resolved_at is not None and g.created_at is not None and g.status in resolved_statuses
     ]
     res_durations_hours = []
     sla_on_time = 0
@@ -81,16 +143,25 @@ def get_dashboard_analytics(
         if sla_eligible_count > 0
         else None
     )
+    resolution_rate_percent: Optional[float] = (
+        round((100.0 * resolved_total_count) / total_count, 2)
+        if total_count > 0
+        else None
+    )
 
     # Breaches & Escalations
     breaches_count = 0
     unresolved_handoffs = 0
     escalated_case_ids = set()
+    breached_case_ids = set()
     escalation_delays_hours = []
+    breaches = []
+    escalations = []
 
     if grievance_ids:
         breaches = db.query(models.SLABreach).filter(models.SLABreach.grievance_id.in_(grievance_ids)).all()
         breaches_count = len(breaches)
+        breached_case_ids = {b.grievance_id for b in breaches}
         unresolved_handoffs = sum(1 for b in breaches if b.handoff_status == "ACTION_REQUIRED")
 
         escalations = db.query(models.Escalation).filter(models.Escalation.grievance_id.in_(grievance_ids)).all()
@@ -116,6 +187,94 @@ def get_dashboard_analytics(
         if escalation_delays_hours
         else None
     )
+
+    # Department workload & average resolution time by department
+    dept_rows = db.query(models.Department).filter(models.Department.is_active == True).all()
+    dept_name_by_id: Dict[str, str] = {str(d.id): d.name for d in dept_rows}
+    dept_stats: Dict[str, Dict[str, Any]] = {}
+    if role_name == "admin" and department_id is None:
+        for d in dept_rows:
+            dept_stats[str(d.id)] = {
+                "department_id": str(d.id),
+                "department": d.name,
+                "total_count": 0,
+                "pending_count": 0,
+                "overdue_count": 0,
+                "resolved_count": 0,
+                "sla_on_time_count": 0,
+                "sla_breached_count": 0,
+                "_res_hours": [],
+            }
+
+    for g in grievances:
+        d_key = str(g.assigned_department_id) if g.assigned_department_id else "unassigned"
+        d_name = dept_name_by_id.get(d_key, g.assigned_department.name if g.assigned_department else "Unassigned / Pending Review")
+        bucket = dept_stats.setdefault(d_key, {
+            "department_id": d_key if d_key != "unassigned" else None,
+            "department": d_name,
+            "total_count": 0,
+            "pending_count": 0,
+            "overdue_count": 0,
+            "resolved_count": 0,
+            "sla_on_time_count": 0,
+            "sla_breached_count": 0,
+            "_res_hours": [],
+        })
+        bucket["total_count"] += 1
+        c_at = _to_utc(g.created_at)
+        r_at = _to_utc(g.resolved_at)
+        dl_at = _to_utc(g.sla_deadline)
+        is_breached = (g.id in breached_case_ids) or (
+            dl_at is not None and ((r_at > dl_at) if r_at else (g.status not in terminal_statuses and now_utc > dl_at))
+        )
+        if is_breached:
+            bucket["sla_breached_count"] += 1
+        else:
+            bucket["sla_on_time_count"] += 1
+
+        if g.status not in terminal_statuses:
+            bucket["pending_count"] += 1
+            if dl_at is not None and now_utc > dl_at:
+                bucket["overdue_count"] += 1
+        if g.status in resolved_statuses:
+            bucket["resolved_count"] += 1
+            if c_at and r_at and r_at >= c_at:
+                bucket["_res_hours"].append((r_at - c_at).total_seconds() / 3600.0)
+
+    department_metrics: List[Dict[str, Any]] = []
+    for item in dept_stats.values():
+        hrs_list = item.pop("_res_hours")
+        item["avg_resolution_hours"] = round(sum(hrs_list) / len(hrs_list), 2) if hrs_list else None
+        item["resolution_rate_percent"] = (
+            round((100.0 * item["resolved_count"]) / item["total_count"], 2)
+            if item["total_count"] > 0
+            else None
+        )
+        department_metrics.append(item)
+    department_metrics.sort(key=lambda x: (-x["total_count"], x["department"]))
+
+    # Recurring institutional clusters from DB
+    cluster_query = db.query(models.InstitutionalIssue)
+    if effective_start is not None:
+        cluster_query = cluster_query.filter(models.InstitutionalIssue.last_reported_at >= effective_start)
+    cluster_rows = (
+        cluster_query.order_by(desc(models.InstitutionalIssue.related_grievance_count), desc(models.InstitutionalIssue.last_reported_at))
+        .limit(10)
+        .all()
+    )
+    recurring_clusters = [
+        {
+            "id": str(c.id),
+            "title": c.title,
+            "status": c.status,
+            "category": c.category.name if c.category else "Uncategorized",
+            "related_grievance_count": c.related_grievance_count,
+            "distinct_reporters_count": getattr(c, "distinct_reporters_count", 0) or 0,
+            "affected_locations": c.affected_locations or [],
+            "last_reported_at": c.last_reported_at.isoformat() if c.last_reported_at else None,
+        }
+        for c in cluster_rows
+    ]
 
     # Notification delivery rate
     notif_query = db.query(models.Notification)
@@ -163,8 +322,18 @@ def get_dashboard_analytics(
     return {
         "total": total_count,
         "sample_size": total_count,
+        "pending_count": pending_count,
+        "overdue_count": overdue_count,
+        "resolved_count": resolved_total_count,
+        "resolution_rate_percent": resolution_rate_percent,
         "status_breakdown": status_breakdown,
         "priority_breakdown": priority_breakdown,
+        "category_breakdown": category_breakdown,
+        "daily_series": daily_series,
+        "monthly_series": monthly_series,
+        "department_metrics": department_metrics,
+        "clusters_count": len(recurring_clusters),
+        "recurring_clusters": recurring_clusters,
         "sla_breaches": breaches_count,
         "breaches_count": breaches_count,
         "escalated_cases_count": len(escalated_case_ids),
@@ -181,7 +350,8 @@ def get_dashboard_analytics(
         "csat_count": len(csat_ratings),
         "recent_activity": recent,
         "time_window": {
-            "start_date": start_date.isoformat() if start_date else None,
+            "period": period or "all",
+            "start_date": effective_start.isoformat() if effective_start else None,
             "end_date": end_date.isoformat() if end_date else None,
         },
     }
