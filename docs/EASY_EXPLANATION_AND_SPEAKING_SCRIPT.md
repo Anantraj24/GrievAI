@@ -139,7 +139,7 @@ Open:
 
 ### Scene 4: Admin Control Center, Clustering & Audit Trail (2 min)
 1. Log out -> log in as **`admin@example.com`** / `password123`.
-2. Open **SLA Policies** (`/admin/sla`) -> show the 2-clock table (`2h/12h`, `6h/24h`, `12h/48h`, `24h/96h`).
+2. Open **SLA Policies** (`/admin/sla`) -> show the 2-clock table (`2h/12h`, `6h/24h`, `12h/48h`, `24h/120h`: proposed response target vs resolution deadline).
 3. Open **Audit Trail** (`/admin/audit-logs`) -> show every login/submit/comment/status action you just performed live with real actor names and UTC timestamps!
 4. Open **Admin Analytics** (`/admin/analytics`) -> show live server-computed SLA compliance %, mean resolution time (`resolved_at - created_at`), and CSAT.
 

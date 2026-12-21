@@ -43,7 +43,7 @@ graph TD
    - `evaluate_duplicate_candidate()` combines similarity (`0.75` related, `0.85` candidate) with category, structured campus/block/room location, UTC time window (48h default), and active status.
    - Human confirm/reject decisions persist in `grievance_relations` (`review_state`, `primary_grievance_id`) without erasing or auto-closing either student case.
 4. **Two SLA Clocks & Scheduled Worker (`app/rules/sla.py`, `app/services/sla_service.py`, `app/services/institutional_service.py`, `app/worker.py`)**:
-   - Response and resolution deadlines computed from submission UTC time (`CRITICAL`: 2h/12h, `HIGH`: 6h/24h, `MEDIUM`: 12h/48h, `LOW`: 24h/96h), with `DepartmentSLAPolicy -> SLARule -> defaults` precedence.
+   - Response and resolution deadlines computed from submission UTC time (`CRITICAL`: 2h/12h, `HIGH`: 6h/24h, `MEDIUM`: 12h/48h, `LOW`: 24h/120h — distinguishing resolution deadlines from proposed response targets), with `DepartmentSLAPolicy -> SLARule -> AUTHORITATIVE_SLA_CONFIG` precedence.
    - Dedicated worker runs `discover_recurring_issues()` (TF-IDF `char_wb` 3–5 + DBSCAN cosine `eps=0.35`, `min_samples=3`) and `scan_sla_deadlines()` (independent clocks, equality-at-deadline on time, `dedupe_key` notifications) under DB-backed `WorkerRun` locking.
 
 ### B. Security & Integrity Controls

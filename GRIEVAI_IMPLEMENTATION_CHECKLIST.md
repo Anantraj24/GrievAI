@@ -1,39 +1,43 @@
 # GrievAI Prototype Completion & Alignment — Implementation Checklist
 
 - [x] **Phase 1 — SLA and Priority Management**
-  - Centralized authoritative SLA configuration (`AUTHORITATIVE_SLA_CONFIG` in `backend/app/rules/sla.py`: Critical `12h`, High `24h`, Medium `48h`, Low `120h` resolution deadlines; `2h / 6h / 12h / 24h` proposed response targets).
-  - Exposed `/api/v1/grievances/sla-policy` and updated `seed.py`, `conftest.py`, `mockData.ts`, `StudentDashboard.tsx`, and `AdminSLA.tsx` to remove conflicting `96h` / `48-72h` deadlines and distinguish resolution deadlines vs proposed response targets.
-  - Integrated MCDM scoring (`evaluate_deterministic_mcdm` -> `score_priority`: `P = 0.30S + 0.25U + 0.20I + 0.25R` with `R* >= 0.90` critical override) into initial grievance intake and offline fallback while preserving high-impact/low-confidence officer review.
-  - Migrated local DB (`20261222_01_align_low_sla_120h`) and verified with `pytest` (`31 passed` targeted Phase 1 suite) and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
+  - Centralized authoritative SLA configuration (`AUTHORITATIVE_SLA_CONFIG` in [sla.py](file:///e:/GrievAI/backend/app/rules/sla.py): Critical `12h`, High `24h`, Medium `48h`, Low `120h` resolution deadlines; `2h / 6h / 12h / 24h` proposed response targets).
+  - Exposed `/api/v1/grievances/sla-policy` and updated [seed.py](file:///e:/GrievAI/backend/seed.py), [conftest.py](file:///e:/GrievAI/backend/tests/conftest.py), [mockData.ts](file:///e:/GrievAI/frontend/src/services/mockData.ts), [StudentDashboard.tsx](file:///e:/GrievAI/frontend/src/pages/student/StudentDashboard.tsx), [AdminSLA.tsx](file:///e:/GrievAI/frontend/src/pages/admin/AdminSLA.tsx), and [docs/](file:///e:/GrievAI/docs/ARCHITECTURE.md) to remove conflicting `96h` / `48-72h` deadlines and distinguish resolution deadlines vs proposed response targets.
+  - Integrated MCDM scoring (`evaluate_deterministic_mcdm` -> `score_priority`: $P = 0.30S + 0.25U + 0.20I + 0.25R$ with $R^* \ge 0.90$ critical override) into initial grievance intake and offline fallback while keeping uncertain/high-impact cases in `PENDING_REVIEW`.
+  - Migrated local DB (`20261222_01_align_low_sla_120h`) and verified via [test_phase01_sla_mcdm.py](file:///e:/GrievAI/backend/tests/test_phase01_sla_mcdm.py).
 - [x] **Phase 2 — Tamper-Evident Audit Logging**
-  - Added SHA-256 hash chaining + HMAC-SHA256 integrity authentication (`backend/app/services/audit_service.py`), using external `AUDIT_HMAC_KEY` env support (`backend/.env.example`, `backend/app/core/config.py`).
-  - Extended `AuditLog` (`chain_seq`, `prev_hash`, `entry_hash`, `hmac_tag`) and routed all 8 audit write sites through `record_audit_log(...)` with cross-thread locking + PostgreSQL advisory transaction lock.
-  - Added `20261222_02_tamper_evident_audit_chain` Alembic migration backfilling historical rows cleanly (`grievai_offline.db` verified `valid: true`, 2 entries).
-  - Exposed `GET /api/v1/admin/audit-logs/verify` and updated `AdminAuditLogs.tsx` with integrity verification UI and explicit threat model disclosure.
-  - Verified with `test_phase02_audit_integrity.py` + `test_phase11_12_audit_analytics.py` (`6 passed`) and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
+  - Added SHA-256 hash chaining + HMAC-SHA256 authentication in [audit_service.py](file:///e:/GrievAI/backend/app/services/audit_service.py), reading `AUDIT_HMAC_KEY` from environment ([config.py](file:///e:/GrievAI/backend/app/core/config.py), [.env.example](file:///e:/GrievAI/backend/.env.example)).
+  - Added `chain_seq`, `prev_hash`, `entry_hash`, `hmac_tag` to `AuditLog` ([models.py](file:///e:/GrievAI/backend/app/models.py)) and routed all 8 audit write sites through `record_audit_log(...)` with concurrency locking + PostgreSQL advisory lock.
+  - Added `20261222_02_tamper_evident_audit_chain` Alembic migration backfilling historical records (`grievai_offline.db` verified `valid: true`).
+  - Exposed `GET /api/v1/admin/audit-logs/verify` and updated [AdminAuditLogs.tsx](file:///e:/GrievAI/frontend/src/pages/admin/AdminAuditLogs.tsx) with integrity verification + explicit threat model disclosure.
+  - Verified tampering, forged rehash, deletion, reordering, and concurrent writes via [test_phase02_audit_integrity.py](file:///e:/GrievAI/backend/tests/test_phase02_audit_integrity.py).
 - [x] **Phase 3 — Administrative Analytics**
-  - Upgraded `GET /api/v1/analytics/dashboard` (`backend/app/api/analytics.py`) with daily & monthly submitted vs resolved series, `7d`/`30d`/`90d`/`1y`/`all` period filtering, per-department average resolution speed & workload (`total_count`, `pending_count`, `overdue_count`, `resolution_rate_percent`), and DB-queried `recurring_clusters`.
-  - Updated `frontend/src/pages/admin/AdminAnalytics.tsx` to render 100% live DB queries with daily/monthly chart toggle, weekly/monthly/quarterly/annual filters, department performance table & workload charts, cluster cards, and loading/empty/error states without hardcoded fallback numbers.
-  - Verified with `test_phase03_analytics_api.py` + `test_phase11_12_audit_analytics.py` (`3 passed`) and frontend `lint` (0 warnings) / `typecheck` / `build` / `vitest` (`10 passed`).
+  - Upgraded `GET /api/v1/analytics/dashboard` ([analytics.py](file:///e:/GrievAI/backend/app/api/analytics.py)) with `daily_series`, `monthly_series`, `7d`/`30d`/`90d`/`1y`/`all` filtering, per-department `avg_resolution_hours`, workload (`pending_count`, `overdue_count`, `total_count`), `resolution_rate_percent`, and DB-queried `recurring_clusters`.
+  - Updated [AdminAnalytics.tsx](file:///e:/GrievAI/frontend/src/pages/admin/AdminAnalytics.tsx) to consume pure DB metrics with daily/monthly chart toggle, period filters, department performance table, cluster links, and loading/empty/error states.
+  - Verified via [test_phase03_analytics_api.py](file:///e:/GrievAI/backend/tests/test_phase03_analytics_api.py).
 - [x] **Phase 4 — Multilingual AI and Priority Improvements**
-  - Added curated English, Roman Hindi/Hinglish, and Devanagari Hindi safety, essential-service, maintenance, and minor keywords in `backend/app/rules/priority.py` so safety-critical Hinglish complaints trigger the `CRITICAL` safety override without downgrading.
-  - Refined category-aware MCDM scoring so routine maintenance (`leaking tap` / `nal tapak`) remains `MEDIUM` even inside `Hostel & Residence` while complete outages (`water outage` / `paani nahi`) elevate to `HIGH`.
-  - Updated Llama 3 multilingual triage & prompt-injection rules in `backend/app/ai/ai_service.py` (keeping 1024-dim BGE-M3 validation and Pydantic strict output bounds).
-  - Verified with `test_phase04_multilingual.py` + `test_rules.py` (`19 passed`).
+  - Added English, Hinglish, and Hindi safety, essential-service, maintenance, and minor keywords in [priority.py](file:///e:/GrievAI/backend/app/rules/priority.py) so Hinglish safety complaints match English criticality without downgrades.
+  - Calibrated category-aware MCDM scoring so `nal tapak` (`MEDIUM`) remains distinct from `paani nahi` (`HIGH`).
+  - Updated Llama 3 multilingual system prompt & Hinglish prompt-injection filters in [ai_service.py](file:///e:/GrievAI/backend/app/ai/ai_service.py).
+  - Verified via [test_phase04_multilingual.py](file:///e:/GrievAI/backend/tests/test_phase04_multilingual.py).
 - [x] **Phase 5 — Duplicate Detection and Complaint Clustering**
-  - Refactored `/grievances/{id}/related` (`backend/app/api/ai.py`) with a shared `_build_related_item` helper enforcing `<0.85` as `RELATED`, `>=0.85` + context gates (category, location, 48h window, active status) as `POTENTIAL_DUPLICATE`/`DUPLICATE`, and filtering out prior `REJECTED` human decisions.
-  - Added officer/admin cluster review endpoint `PATCH /api/v1/admin/institutional-issues/{issue_id}/review` (`backend/app/api/admin.py`) and UI controls in `InstitutionalIssues.tsx` (`Run cluster discovery`, `Mark reviewed`), preserving every individual `GRV-...` tracking code.
-  - Verified with `test_phase05_06_duplicates.py`, `test_phase07_08_routing_clustering.py`, `test_ai_resilience.py` (`10 passed`), and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
+  - Refactored `/grievances/{id}/related` ([ai.py](file:///e:/GrievAI/backend/app/api/ai.py)) with `_build_related_item` enforcing `<0.85` as `RELATED`, `>=0.85` + context gates as `DUPLICATE`/`POTENTIAL_DUPLICATE`, and filtering prior human `REJECTED` links.
+  - Added `PATCH /api/v1/admin/institutional-issues/{issue_id}/review` ([admin.py](file:///e:/GrievAI/backend/app/api/admin.py)) and UI controls in [InstitutionalIssues.tsx](file:///e:/GrievAI/frontend/src/pages/admin/InstitutionalIssues.tsx) while preserving every individual `GRV-...` code.
+  - Verified via [test_phase05_06_duplicates.py](file:///e:/GrievAI/backend/tests/test_phase05_06_duplicates.py).
 - [x] **Phase 6 — Reproducible Research Experiments (A–E)**
-  - Created `research/` suite (`datasets/`, `scripts/`, `load/locustfile.py`, `results/`, `README.md`).
-  - Executed Experiment A (50 EN/Hinglish msgs, `--live-llm`), Experiment B (5 EN/Hinglish water pairs, `--live-llm`), Experiment C (vector scan vs NumPy/partitioned scan, API/DB concurrency, warm Ollama `llama3`/`bge-m3`), Experiment D (loopback HTTP load test `C=10/25/50` + `locustfile.py`), and Experiment E (5-point survey schema `20261222_03`, `RateExperience.tsx`, `/analytics/dashboard` `survey_summary`, `response_count: 0` unsimulated).
-  - Verified with `test_phase06_survey_and_research.py` + `test_grievances.py` (`4 passed`).
+  - Created `research/` (`datasets/`, `scripts/`, `load/locustfile.py`, `results/`, `README.md`).
+  - Ran Experiment A (50 EN/Hinglish msgs, `--live-llm`), Experiment B (5 EN/Hinglish water pairs, `--live-llm`), Experiment C (vector scan vs NumPy/partitioned scan, API/DB concurrency, live Ollama latency), Experiment D (simulated loopback load test `C=10/25/50` + Locust file), and Experiment E (5-point survey schema migration `20261222_03`, [RateExperience.tsx](file:///e:/GrievAI/frontend/src/pages/student/RateExperience.tsx), `/analytics/dashboard` `survey_summary`, `response_count: 0`).
+  - Verified via [test_phase06_survey_and_research.py](file:///e:/GrievAI/backend/tests/test_phase06_survey_and_research.py).
 - [x] **Phase 7 — Real-Time Triage Interface**
-  - Added rate-limited, validated `POST /api/v1/grievances/triage-preview` (`backend/app/api/grievances.py`) supporting deterministic preliminary suggestions (`use_ai=false`) and optional live Ollama preview (`use_ai=true`) with rule fallback.
-  - Replaced misleading client-side AI preview in `SubmitGrievance.tsx` and `AIInsightCard.tsx` with debounced `AbortController`-cancellable backend suggestions clearly labeled `Preliminary rule-based suggestion` + optional `Run Ollama AI preview` button.
-  - Verified with `test_phase07_triage_preview.py` (`1 passed` + `test_phase06` = `3 passed`) and frontend `lint` / `typecheck` / `build` / `vitest`.
+  - Added rate-limited, validated `POST /api/v1/grievances/triage-preview` ([grievances.py](file:///e:/GrievAI/backend/app/api/grievances.py)) separating preliminary rule suggestions (`use_ai=false`) from optional live Ollama previews (`use_ai=true`) with graceful fallback.
+  - Replaced misleading client-side preview in [SubmitGrievance.tsx](file:///e:/GrievAI/frontend/src/pages/student/SubmitGrievance.tsx) and [AIInsightCard.tsx](file:///e:/GrievAI/frontend/src/components/common/AIInsightCard.tsx) with `AbortController`-debounced backend suggestions clearly labeled `Preliminary rule-based suggestion` + optional `Run Ollama AI preview` button.
+  - Verified via [test_phase07_triage_preview.py](file:///e:/GrievAI/backend/tests/test_phase07_triage_preview.py).
 - [x] **Phase 8 — PostgreSQL and pgvector Verification**
-  - Added `20261222_04_pgvector_hnsw_index` Alembic migration creating `ix_grievance_embeddings_hnsw_cosine` (`vector_cosine_ops`, `m=16`, `ef_construction=64`) on PostgreSQL while remaining a no-op on SQLite.
-  - Extended `test_postgres_pgvector_integration_optional` to check extension + HNSW index; verified local Windows environment lacks `psql`/Docker/`TEST_POSTGRES_URL` -> explicitly marked **BLOCKED (1 skipped)** without fabricating PG results.
-- [ ] **Phase 9 — Full Testing & Quality Assurance**
-- [ ] **Phase 10 — Final Documentation**
+  - Added `20261222_04_pgvector_hnsw_index` Alembic migration creating `ix_grievance_embeddings_hnsw_cosine` on PostgreSQL (`vector_cosine_ops`) while staying a no-op on SQLite.
+  - Extended `test_postgres_pgvector_integration_optional` to check extension + HNSW index; verified local Windows environment lacks `psql`/Docker/`TEST_POSTGRES_URL` -> explicitly marked **BLOCKED (1 skipped)**.
+- [x] **Phase 9 — Full Testing & Quality Assurance**
+  - Backend `pytest -q --tb=short -ra`: **85 passed, 1 skipped** (`139.48s`, `FULL_PYTEST_EXIT=0`).
+  - Frontend: `oxlint` (**0 warnings, 0 errors**), `tsc -b` (clean), `vitest run` (**10/10 passed**), `vite build` (**clean**, `1.21s`).
+  - Live SQLite DB verified at Alembic head `20261222_04` with intact audit chain (`valid: true`) and live Ollama `llama3` (`Campus Safety & Harassment`, `safety_signal=true`) + `bge-m3` (`1024`-dim) verified on Hinglish input.
+- [x] **Phase 10 — Final Documentation**
+  - Generated `GRIEVAI_IMPLEMENTATION_CHECKLIST.md`, `GRIEVAI_PROTOTYPE_AUDIT_V2.md`, `GRIEVAI_RESEARCH_RESULTS.md`, `GRIEVAI_PRESENTATION_CORRECTIONS.md`, and `GRIEVAI_LIVE_DEMO_GUIDE.md`.

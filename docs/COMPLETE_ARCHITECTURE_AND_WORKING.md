@@ -146,7 +146,7 @@ GrievAI/
    - `CRITICAL`: `2h` response / `12h` resolution
    - `HIGH`: `6h` response / `24h` resolution
    - `MEDIUM`: `12h` response / `48h` resolution
-   - `LOW`: `24h` response / `96h` resolution
+   - `LOW`: `24h` proposed response / `120h` resolution deadline
 4. In **one transaction**, inserts `Grievance`, `StatusHistory` (`SUBMITTED`), `AIAnalysis` (`PENDING`), and `AuditLog` (`GRIEVANCE_SUBMITTED` — no private body copied).
 5. Schedules `process_grievance_ai_sync` in the background and returns `201 Created` immediately.
 
