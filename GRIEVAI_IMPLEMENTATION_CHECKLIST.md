@@ -15,7 +15,11 @@
   - Upgraded `GET /api/v1/analytics/dashboard` (`backend/app/api/analytics.py`) with daily & monthly submitted vs resolved series, `7d`/`30d`/`90d`/`1y`/`all` period filtering, per-department average resolution speed & workload (`total_count`, `pending_count`, `overdue_count`, `resolution_rate_percent`), and DB-queried `recurring_clusters`.
   - Updated `frontend/src/pages/admin/AdminAnalytics.tsx` to render 100% live DB queries with daily/monthly chart toggle, weekly/monthly/quarterly/annual filters, department performance table & workload charts, cluster cards, and loading/empty/error states without hardcoded fallback numbers.
   - Verified with `test_phase03_analytics_api.py` + `test_phase11_12_audit_analytics.py` (`3 passed`) and frontend `lint` (0 warnings) / `typecheck` / `build` / `vitest` (`10 passed`).
-- [ ] **Phase 4 — Multilingual AI and Priority Improvements**
+- [x] **Phase 4 — Multilingual AI and Priority Improvements**
+  - Added curated English, Roman Hindi/Hinglish, and Devanagari Hindi safety, essential-service, maintenance, and minor keywords in `backend/app/rules/priority.py` so safety-critical Hinglish complaints trigger the `CRITICAL` safety override without downgrading.
+  - Refined category-aware MCDM scoring so routine maintenance (`leaking tap` / `nal tapak`) remains `MEDIUM` even inside `Hostel & Residence` while complete outages (`water outage` / `paani nahi`) elevate to `HIGH`.
+  - Updated Llama 3 multilingual triage & prompt-injection rules in `backend/app/ai/ai_service.py` (keeping 1024-dim BGE-M3 validation and Pydantic strict output bounds).
+  - Verified with `test_phase04_multilingual.py` + `test_rules.py` (`19 passed`).
 - [ ] **Phase 5 — Duplicate Detection and Complaint Clustering**
 - [ ] **Phase 6 — Reproducible Research Experiments (A–E)**
 - [ ] **Phase 7 — Real-Time Triage Interface**

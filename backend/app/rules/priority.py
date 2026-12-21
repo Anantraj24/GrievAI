@@ -5,28 +5,65 @@ from typing import Any, Dict, List, Optional, Tuple
 from app.schemas.enums import PriorityLevel
 
 CRITICAL_KEYWORDS = [
+    # English safety & emergency signals
     "ragging", "harass", "harassment", "molest", "assault", "suicide", "threat",
     "violence", "physical abuse", "gas leak", "electric shock", "fire outbreak",
-    "short circuit", "dark zone", "stalking", "weapon", "poison"
+    "short circuit", "dark zone", "stalking", "weapon", "poison", "self harm",
+    "electrocut", "live wire", "unsafe at night", "bleeding",
+    # Roman Hindi / Hinglish safety & emergency signals
+    "chedkhani", "chhedkhani", "dhamki", "marpit", "maarpeet", "hamla",
+    "aag lag", "aag lagi", "bijli ka jhatka", "current lag", "nanga tar",
+    "khula tar", "gas ki smell", "zeher", "jehr", "atmahatya", "asurakshit",
+    "suraksha khatre", "peecha kar", "picha kar", "janleva", "jaanleva",
+    # Hindi (Devanagari) safety & emergency signals
+    "रैगिंग", "उत्पीड़न", "छेड़छाड़", "धमकी", "मारपीट", "हमला",
+    "आग लग", "गैस लीक", "करंट लग", "बिजली का झटका", "आत्महत्या", "असुरक्षित",
 ]
 
 HIGH_KEYWORDS = [
+    # English essential utilities, exams & severe disruptions
     "exam", "admit card", "timetable clash", "registration deadline", "fee penalty",
-    "food poisoning", "contaminated water", "no water", "water outage", "blackout",
-    "wifi outage", "lan down", "server down", "erp bug", "scholarship delay",
-    "medical emergency", "infestation", "hospital"
+    "food poisoning", "contaminated water", "no water", "water outage", "water supply stopped",
+    "no electricity", "power outage", "blackout", "wifi outage", "lan down",
+    "server down", "erp bug", "scholarship delay", "medical emergency", "infestation",
+    "hospital", "dirty water", "sewage overflow",
+    # Roman Hindi / Hinglish essential services & exams
+    "paani nahi", "pani nahi", "paani band", "pani band", "peene ka paani nahi",
+    "ganda paani", "ganda pani", "bijli nahi", "bijli band", "light nahi",
+    "batti gul", "wifi nahi", "wifi band", "net nahi chal", "pariksha",
+    "admit card nahi", "khana kharab", "bimar pad", "beemar", "khane mein keeda",
+    "sewer bhar", "nali ufan",
+    # Hindi (Devanagari)
+    "पानी नहीं", "पीने का पानी", "गंदा पानी", "बिजली नहीं", "बिजली बंद",
+    "वाईफाई बंद", "परीक्षा", "खराब खाना", "बीमार", "अस्पताल",
 ]
 
 MEDIUM_KEYWORDS = [
+    # English standard maintenance
     "air conditioner", "ac not working", "fan broken", "ceiling fan", "plumbing",
-    "leaking tap", "tap leak", "door lock", "window broken", "projector",
-    "chair broken", "room cleaning", "garbage", "light bulb", "drainage", "squeaking",
+    "leaking tap", "tap leak", "pipe leak", "door lock", "window broken",
+    "projector", "chair broken", "room cleaning", "garbage", "light bulb",
+    "drainage", "squeaking", "water cooler", "washroom dirty",
+    # Roman Hindi / Hinglish standard maintenance
+    "pankha kharab", "pankha nahi chal", "fan nahi chal", "nal tapak",
+    "nal kharab", "paani tapak", "tala kharab", "tala tut", "khidki tut",
+    "kursi tut", "kachra", "kuda", "safai nahi", "nali jam", "drain jam",
+    "ac thanda nahi", "cooler kharab",
+    # Hindi (Devanagari)
+    "पंखा खराब", "नल टपक", "ताला टूट", "सफाई नहीं", "कचरा",
 ]
 
 LOW_KEYWORDS = [
+    # English minor / cosmetic / informational
     "minor", "cosmetic", "paint peel", "wall paint", "notice board",
     "suggestion", "feedback", "bench polish", "dustbin", "curtain",
     "general inquiry", "optional", "beautification", "garden", "faded signboard",
+    "small scratch", "dripping slightly",
+    # Roman Hindi / Hinglish minor / cosmetic
+    "mamuli", "chhota sujhav", "chota sujhav", "halka paint", "paint ukhda",
+    "parda", "sujhav", "chhota kaam", "sajawat",
+    # Hindi (Devanagari)
+    "मामूली", "छोटा सुझाव", "सुझाव", "हल्का",
 ]
 
 PRIORITY_RUBRIC: Dict[str, Dict[str, Any]] = {
@@ -269,7 +306,8 @@ def evaluate_deterministic_mcdm(
     matched_high = next((kw for kw in HIGH_KEYWORDS if kw in text_lower), None)
     matched_medium = next((kw for kw in MEDIUM_KEYWORDS if kw in text_lower), None)
     matched_low = next((kw for kw in LOW_KEYWORDS if kw in text_lower), None)
-    is_high_cat = any(k in cat_lower for k in ("hostel", "mess", "sanitation", "academic"))
+    is_academic_or_sanitation_cat = any(k in cat_lower for k in ("academic", "sanitation"))
+    is_hostel_cat = any(k in cat_lower for k in ("hostel", "mess", "residence"))
     is_broad_scope = scope_lower in {"hostel", "floor", "department", "campus"}
 
     if safety_signal or matched_critical or is_safety_category:
@@ -280,7 +318,7 @@ def evaluate_deterministic_mcdm(
             extra_reasons.append(f"Contains critical safety-related keyword: '{matched_critical}'.")
         if is_safety_category:
             extra_reasons.append(f"Mandatory critical priority for {category_name} cases.")
-    elif essential_service_signal or matched_high or is_broad_scope or is_high_cat or (duration_days or 1) >= 7:
+    elif essential_service_signal or matched_high or is_broad_scope or is_academic_or_sanitation_cat or (duration_days or 1) >= 7:
         s_val = 7.0
         u_val = 8.0
         i_val = 7.0 if is_broad_scope else 5.5
@@ -291,17 +329,32 @@ def evaluate_deterministic_mcdm(
             extra_reasons.append(f"Urgent operational keyword identified: '{matched_high}'.")
         if is_broad_scope:
             extra_reasons.append(f"Broad impact scope reported: '{affected_scope}'.")
-        if is_high_cat and not (matched_high or essential_service_signal or is_broad_scope):
+        if is_academic_or_sanitation_cat and not (matched_high or essential_service_signal or is_broad_scope):
             extra_reasons.append(f"High priority policy for {category_name} cases.")
         if (duration_days or 1) >= 7:
             extra_reasons.append(f"Issue has persisted for {duration_days} days without resolution.")
     elif matched_low and not matched_medium and (duration_days or 1) < 3:
-        s_val, u_val, i_val, r_val = 2.0, 2.0, 2.0, 0.0
-        extra_reasons.append(f"Minor low-urgency request indicator matched: '{matched_low}'.")
+        if is_hostel_cat:
+            # Category context elevates borderline hostel minor issues slightly, without overriding severe failures
+            s_val, u_val, i_val, r_val = 3.5, 4.0, 3.0, 1.5
+            extra_reasons.append(f"Minor request in {category_name} weighted with hostel residency context.")
+        else:
+            s_val, u_val, i_val, r_val = 2.0, 2.0, 2.0, 0.0
+            extra_reasons.append(f"Minor low-urgency request indicator matched: '{matched_low}'.")
+    elif matched_medium:
+        # Routine maintenance stays MEDIUM even inside Hostel so leaking taps stay distinct from full outages
+        if is_hostel_cat:
+            s_val, u_val, i_val, r_val = 5.0, 5.5, 4.0, 2.0
+            extra_reasons.append(f"Maintenance issue '{matched_medium}' weighted with {category_name} residency context.")
+        else:
+            s_val, u_val, i_val, r_val = 4.8, 4.8, 3.2, 1.8
+            extra_reasons.append(f"Standard maintenance infrastructure keyword matched: '{matched_medium}'.")
+    elif is_hostel_cat:
+        # Unspecified hostel/mess issues receive elevated HIGH review due to residential impact
+        s_val, u_val, i_val, r_val = 6.5, 7.5, 6.0, 4.0
+        extra_reasons.append(f"High priority residential policy for {category_name} cases.")
     else:
         s_val, u_val, i_val, r_val = 5.0, 5.0, 3.0, 2.0
-        if matched_medium:
-            extra_reasons.append(f"Standard maintenance infrastructure keyword matched: '{matched_medium}'.")
         if (duration_days or 1) >= 3:
             extra_reasons.append(f"Issue ongoing for {duration_days} days.")
         if not extra_reasons:
