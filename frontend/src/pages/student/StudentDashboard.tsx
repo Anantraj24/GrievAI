@@ -5,8 +5,8 @@ import Layout from '../../components/Layout';
 import { useAuth } from '../../context/AuthContext';
 import { GrievanceService } from '../../services/grievanceService';
 import { NotificationService } from '../../services/notificationService';
-import { Grievance, SystemNotification } from '../../types';
-import { StatusBadge } from '../../components/common/Badge';
+import { Grievance, PriorityLevel, SystemNotification } from '../../types';
+import { PriorityBadge, StatusBadge } from '../../components/common/Badge';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
 import { SummaryStrip } from '../../components/ui/Panel';
@@ -21,6 +21,14 @@ const StudentDashboard: React.FC = () => {
 
   const [grievances, setGrievances] = useState<Grievance[]>([]);
   const [notifications, setNotifications] = useState<SystemNotification[]>([]);
+  const [slaTiers, setSlaTiers] = useState<
+    Array<{ priority: PriorityLevel; resolution_hours: number; proposed_response_hours: number }>
+  >([
+    { priority: 'CRITICAL', resolution_hours: 12, proposed_response_hours: 2 },
+    { priority: 'HIGH', resolution_hours: 24, proposed_response_hours: 6 },
+    { priority: 'MEDIUM', resolution_hours: 48, proposed_response_hours: 12 },
+    { priority: 'LOW', resolution_hours: 120, proposed_response_hours: 24 },
+  ]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -28,15 +36,19 @@ const StudentDashboard: React.FC = () => {
     setIsLoading(true);
     setLoadError('');
     try {
-      const [{ items, isLive }, liveNotifs] = await Promise.all([
+      const [{ items, isLive }, liveNotifs, slaCatalog] = await Promise.all([
         GrievanceService.getAllAsync(),
         NotificationService.getAllAsync(),
+        GrievanceService.getSLAPolicyAsync(),
       ]);
       const studentItems = isLive
         ? items
         : GrievanceService.getByStudent(user?.id, user?.email);
       setGrievances(studentItems);
       setNotifications(liveNotifs.slice(0, 5));
+      if (slaCatalog.tiers.length > 0) {
+        setSlaTiers(slaCatalog.tiers);
+      }
     } catch {
       setLoadError('Could not refresh your cases from the server. Showing locally cached records.');
       setGrievances(GrievanceService.getByStudent(user?.id, user?.email));
@@ -48,14 +60,21 @@ const StudentDashboard: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([GrievanceService.getAllAsync(), NotificationService.getAllAsync()])
-      .then(([{ items, isLive }, liveNotifs]) => {
+    Promise.all([
+      GrievanceService.getAllAsync(),
+      NotificationService.getAllAsync(),
+      GrievanceService.getSLAPolicyAsync(),
+    ])
+      .then(([{ items, isLive }, liveNotifs, slaCatalog]) => {
         if (cancelled) return;
         const studentItems = isLive
           ? items
           : GrievanceService.getByStudent(user?.id, user?.email);
         setGrievances(studentItems);
         setNotifications(liveNotifs.slice(0, 5));
+        if (slaCatalog.tiers.length > 0) {
+          setSlaTiers(slaCatalog.tiers);
+        }
         setLoadError('');
       })
       .catch(() => {
@@ -205,8 +224,9 @@ const StudentDashboard: React.FC = () => {
                     <tr className="border-b border-line bg-canvas text-xs font-medium text-muted">
                       <th className="py-2.5 px-4 sm:px-5">Case ID and subject</th>
                       <th className="hidden sm:table-cell py-2.5 px-4">Department</th>
+                      <th className="hidden md:table-cell py-2.5 px-4">Priority</th>
                       <th className="py-2.5 px-4">Status</th>
-                      <th className="hidden md:table-cell py-2.5 px-5 text-right">Filed</th>
+                      <th className="hidden md:table-cell py-2.5 px-5 text-right">SLA target</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line text-sm">
@@ -223,14 +243,24 @@ const StudentDashboard: React.FC = () => {
                             <span className="font-medium text-ink truncate max-w-[190px] sm:max-w-[260px]">
                               {g.title}
                             </span>
+                            <span className="text-[11px] text-muted truncate">
+                              Officer: {g.assignedAuthorityName || 'Department Triage'}
+                            </span>
                           </Link>
                         </td>
                         <td className="hidden sm:table-cell py-3 px-4 text-xs text-muted">{g.department}</td>
+                        <td className="hidden md:table-cell py-3 px-4 whitespace-nowrap">
+                          <PriorityBadge priority={g.priority} />
+                        </td>
                         <td className="py-3 px-4 whitespace-nowrap">
                           <StatusBadge status={g.status} />
                         </td>
-                        <td className="hidden md:table-cell py-3 px-5 text-right font-mono text-xs text-muted tabular-nums whitespace-nowrap">
-                          {g.createdAt.slice(0, 10)}
+                        <td className="hidden md:table-cell py-3 px-5 text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                          {g.slaBreached ? (
+                            <span className="text-status-danger font-semibold">Overdue</span>
+                          ) : (
+                            <span className="text-muted">{g.slaDeadline.slice(0, 10)}</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -244,24 +274,31 @@ const StudentDashboard: React.FC = () => {
         {/* Right Column: SLA Standards + Recent Updates */}
         <div className="lg:col-span-4 flex flex-col gap-6">
           <div className="bg-surface border border-line border-t-4 border-t-student rounded-panel p-5 flex flex-col gap-3">
-            <h2 className="text-base font-semibold text-ink">Response windows by priority</h2>
+            <h2 className="text-base font-semibold text-ink">SLA Deadlines &amp; Response Targets</h2>
             <p className="text-xs text-muted leading-relaxed">
-              Every docket receives an automated priority classification and binding departmental
-              resolution window upon intake.
+              Authoritative resolution deadlines paired with proposed first-response targets by
+              priority tier.
             </p>
-            <dl className="grid grid-cols-3 gap-2 pt-2 border-t border-line text-xs">
-              <div>
-                <dt className="text-muted">Critical</dt>
-                <dd className="font-mono font-semibold text-status-danger mt-0.5 tabular-nums">12h</dd>
-              </div>
-              <div>
-                <dt className="text-muted">High</dt>
-                <dd className="font-mono font-semibold text-status-warning mt-0.5 tabular-nums">24h</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Standard</dt>
-                <dd className="font-mono font-semibold text-ink mt-0.5 tabular-nums">48–72h</dd>
-              </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-line text-xs">
+              {slaTiers.map((tier) => (
+                <div key={tier.priority}>
+                  <dt className="text-muted font-medium">{tier.priority}</dt>
+                  <dd
+                    className={`font-mono font-semibold mt-0.5 tabular-nums ${
+                      tier.priority === 'CRITICAL'
+                        ? 'text-status-danger'
+                        : tier.priority === 'HIGH'
+                          ? 'text-status-warning'
+                          : 'text-ink'
+                    }`}
+                  >
+                    {tier.resolution_hours}h SLA
+                  </dd>
+                  <dd className="text-[11px] text-muted tabular-nums">
+                    {tier.proposed_response_hours}h target
+                  </dd>
+                </div>
+              ))}
             </dl>
           </div>
 

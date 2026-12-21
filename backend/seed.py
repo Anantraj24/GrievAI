@@ -247,22 +247,18 @@ def seed():
         print("[OK] Seeded Categories, Subcategories, and Routing Rules")
 
         # -------------------------------------------------------------
-        # 5. SLA Rules
+        # 5. SLA Rules (from single authoritative configuration)
         # -------------------------------------------------------------
-        sla_data = [
-            {"priority": "CRITICAL", "first_response_hours": 2, "hours": 12},
-            {"priority": "HIGH", "first_response_hours": 6, "hours": 24},
-            {"priority": "MEDIUM", "first_response_hours": 12, "hours": 48},
-            {"priority": "LOW", "first_response_hours": 24, "hours": 96},
-        ]
+        from app.rules.sla import AUTHORITATIVE_SLA_CONFIG
 
-        for sla in sla_data:
-            rule = db.query(SLARule).filter(SLARule.priority == sla["priority"]).first()
+        for level, cfg in AUTHORITATIVE_SLA_CONFIG.items():
+            rule = db.query(SLARule).filter(SLARule.priority == level).first()
             if not rule:
                 rule = SLARule(
-                    priority=sla["priority"],
-                    first_response_hours=sla["first_response_hours"],
-                    hours=sla["hours"],
+                    priority=level,
+                    first_response_hours=cfg["proposed_response_hours"],
+                    hours=cfg["resolution_hours"],
+                    auto_escalate_on_breach=cfg["auto_escalate_on_breach"],
                 )
                 db.add(rule)
         db.commit()

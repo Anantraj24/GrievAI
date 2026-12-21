@@ -37,8 +37,8 @@ from app.schemas.grievance import (
     StatusHistoryResponse,
     AIAnalysisResult
 )
-from app.rules.priority import calculate_priority
-from app.rules.sla import calculate_sla_deadline, calculate_two_sla_deadlines, is_sla_breached
+from app.rules.priority import evaluate_deterministic_mcdm, score_priority
+from app.rules.sla import calculate_two_sla_deadlines, get_authoritative_sla_catalog, is_sla_breached
 from app.rules.routing import resolve_department_routing
 from app.services.grievance_service import transition_grievance_status
 from app.services.ai_tasks import process_grievance_ai_sync
@@ -190,11 +190,12 @@ def create_grievance(
         if grievance_in.category_id and sub_obj.category_id != grievance_in.category_id:
             raise HTTPException(status_code=400, detail="Subcategory does not belong to specified category.")
 
-    # 2. Initial Deterministic Priority Calculation
-    initial_priority, reasons = calculate_priority(
+    # 2. Initial Deterministic MCDM Priority Calculation (P = 0.30S + 0.25U + 0.20I + 0.25R)
+    initial_mcdm = evaluate_deterministic_mcdm(
         text=f"{grievance_in.title or ''} {grievance_in.description}",
-        category_name=cat_name
+        category_name=cat_name,
     )
+    initial_priority, reasons = initial_mcdm.priority, initial_mcdm.reasons
 
     # 3. Resolve Department Routing & Initial Two-Clock SLA Calculation
     dept_id = resolve_department_routing(
@@ -266,6 +267,7 @@ def create_grievance(
         input_revision=grievance.input_revision or 1,
         stage="PENDING",
         extracted_json={},
+        scoring_breakdown=initial_mcdm.to_dict(),
         classification_confidence=0.0,
         status="PENDING",
     )
@@ -360,6 +362,15 @@ def list_grievances(
         page=page,
         page_size=page_size
     )
+
+
+@router.get("/sla-policy")
+def get_sla_policy_catalog(
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+) -> Any:
+    """Return centralized SLA tiers distinguishing resolution deadlines vs proposed response targets."""
+    return get_authoritative_sla_catalog(db)
 
 
 @router.get("/{id}", response_model=GrievanceResponse)

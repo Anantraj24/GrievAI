@@ -3,20 +3,45 @@ from typing import Any, Dict, Optional, Tuple
 import uuid
 from sqlalchemy.orm import Session
 
-SLA_POLICY_VERSION = "sla-v1.0"
+SLA_POLICY_VERSION = "sla-v2.0"
+
+# Single authoritative SLA policy dictionary imported across seeds, API endpoints,
+# deterministic triage, and test suites.
+# Distinguishes enforced presentation resolution deadlines (12h/24h/48h/120h)
+# from proposed first-response targets (2h/6h/12h/24h).
+AUTHORITATIVE_SLA_CONFIG: Dict[str, Dict[str, Any]] = {
+    "CRITICAL": {
+        "resolution_hours": 12,
+        "proposed_response_hours": 2,
+        "auto_escalate_on_breach": True,
+        "label": "Emergency safety, harassment, or active hazard",
+    },
+    "HIGH": {
+        "resolution_hours": 24,
+        "proposed_response_hours": 6,
+        "auto_escalate_on_breach": True,
+        "label": "Essential utilities, exams, or urgent disruption",
+    },
+    "MEDIUM": {
+        "resolution_hours": 48,
+        "proposed_response_hours": 12,
+        "auto_escalate_on_breach": True,
+        "label": "Standard campus maintenance or facility issue",
+    },
+    "LOW": {
+        "resolution_hours": 120,
+        "proposed_response_hours": 24,
+        "auto_escalate_on_breach": True,
+        "label": "Minor cosmetic issue or general inquiry",
+    },
+}
 
 DEFAULT_RESPONSE_HOURS: Dict[str, int] = {
-    "CRITICAL": 2,
-    "HIGH": 6,
-    "MEDIUM": 12,
-    "LOW": 24,
+    level: int(cfg["proposed_response_hours"]) for level, cfg in AUTHORITATIVE_SLA_CONFIG.items()
 }
 
 DEFAULT_SLA_HOURS: Dict[str, int] = {
-    "CRITICAL": 12,
-    "HIGH": 24,
-    "MEDIUM": 48,
-    "LOW": 96,
+    level: int(cfg["resolution_hours"]) for level, cfg in AUTHORITATIVE_SLA_CONFIG.items()
 }
 
 
@@ -30,6 +55,28 @@ def get_sla_hours(priority: str) -> int:
     return DEFAULT_SLA_HOURS.get(norm, 48)
 
 
+def get_authoritative_sla_catalog(db: Optional[Session] = None) -> Dict[str, Any]:
+    """Return authoritative SLA policies separating resolution deadlines vs proposed response targets."""
+    tiers = []
+    for level in ("CRITICAL", "HIGH", "MEDIUM", "LOW"):
+        resolved = resolve_sla_policy(db, level)
+        tiers.append({
+            "priority": level,
+            "resolution_hours": resolved["resolution_hours"],
+            "enforced_resolution_hours": resolved["resolution_hours"],
+            "proposed_response_hours": resolved["first_response_hours"],
+            "first_response_hours": resolved["first_response_hours"],
+            "auto_escalate_on_breach": resolved["auto_escalate_on_breach"],
+            "policy_version": resolved["policy_version"],
+            "source": resolved["source"],
+            "description": AUTHORITATIVE_SLA_CONFIG[level]["label"],
+        })
+    return {
+        "policy_version": SLA_POLICY_VERSION,
+        "tiers": tiers,
+    }
+
+
 def resolve_sla_policy(
     db: Optional[Session],
     priority: str,
@@ -39,7 +86,7 @@ def resolve_sla_policy(
     Resolve SLA policy in documented precedence order:
     1. Department-specific policy (DepartmentSLAPolicy)
     2. Global priority policy (SLARule)
-    3. Documented Figure 16 defaults
+    3. Centralized AUTHORITATIVE_SLA_CONFIG defaults (12h/24h/48h/120h resolution, 2h/6h/12h/24h proposed response)
     """
     norm = priority.upper().strip() if priority else "MEDIUM"
     if db is not None:
@@ -58,7 +105,9 @@ def resolve_sla_policy(
                 return {
                     "priority": norm,
                     "first_response_hours": int(dept_rule.first_response_hours),
+                    "proposed_response_hours": int(dept_rule.first_response_hours),
                     "resolution_hours": int(dept_rule.resolution_hours),
+                    "enforced_resolution_hours": int(dept_rule.resolution_hours),
                     "auto_escalate_on_breach": bool(dept_rule.auto_escalate_on_breach),
                     "policy_version": dept_rule.policy_version or SLA_POLICY_VERSION,
                     "source": "department_policy",
@@ -73,7 +122,9 @@ def resolve_sla_policy(
             return {
                 "priority": norm,
                 "first_response_hours": int(resp_h),
+                "proposed_response_hours": int(resp_h),
                 "resolution_hours": res_h,
+                "enforced_resolution_hours": res_h,
                 "auto_escalate_on_breach": bool(getattr(global_rule, "auto_escalate_on_breach", True)),
                 "policy_version": getattr(global_rule, "policy_version", SLA_POLICY_VERSION) or SLA_POLICY_VERSION,
                 "source": "global_policy",
@@ -82,10 +133,12 @@ def resolve_sla_policy(
     return {
         "priority": norm,
         "first_response_hours": get_response_hours(norm),
+        "proposed_response_hours": get_response_hours(norm),
         "resolution_hours": get_sla_hours(norm),
+        "enforced_resolution_hours": get_sla_hours(norm),
         "auto_escalate_on_breach": True,
         "policy_version": SLA_POLICY_VERSION,
-        "source": "default_figure_16",
+        "source": "authoritative_default",
     }
 
 

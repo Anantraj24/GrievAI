@@ -28,7 +28,7 @@ def test_two_sla_clocks_exact_utc_and_precedence(client, db_session):
 
     r_low, res_low, _ = calculate_two_sla_deadlines(jan1_10, "LOW")
     assert r_low == datetime(2026, 1, 2, 10, 0, tzinfo=timezone.utc)
-    assert res_low == datetime(2026, 1, 5, 10, 0, tzinfo=timezone.utc)
+    assert res_low == datetime(2026, 1, 6, 10, 0, tzinfo=timezone.utc)
 
     # Equality at deadline is on time
     assert is_sla_breached(r_crit, now=r_crit) is False

@@ -125,8 +125,8 @@ export const AdminSLA: React.FC = () => {
                 <thead>
                   <tr className="border-b border-line bg-subtle/50 text-xs font-medium text-muted">
                     <th className="py-3 px-5">Priority level</th>
-                    <th className="py-3 px-4 text-right">Response window</th>
-                    <th className="py-3 px-4 text-right">Resolution window</th>
+                    <th className="py-3 px-4 text-right">Proposed response target</th>
+                    <th className="py-3 px-4 text-right">Resolution deadline</th>
                     <th className="py-3 px-4">Auto-escalate on breach</th>
                     <th className="py-3 px-5 text-right">Actions</th>
                   </tr>

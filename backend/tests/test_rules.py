@@ -61,11 +61,13 @@ def test_sla_hours_and_deadlines():
     assert get_sla_hours("CRITICAL") == 12
     assert get_sla_hours("HIGH") == 24
     assert get_sla_hours("MEDIUM") == 48
-    assert get_sla_hours("LOW") == 96  # Updated from legacy 120h to Figure 16 96h default
+    assert get_sla_hours("LOW") == 120  # Aligned presentation LOW resolution SLA (120h)
 
     now = datetime(2026, 9, 1, 12, 0, 0, tzinfo=timezone.utc)
     deadline = calculate_sla_deadline(created_at=now, priority="CRITICAL")
     assert deadline == now + timedelta(hours=12)
+    low_deadline = calculate_sla_deadline(created_at=now, priority="LOW")
+    assert low_deadline == now + timedelta(hours=120)
 
 def test_sla_breach_detection():
     now = datetime.now(timezone.utc)

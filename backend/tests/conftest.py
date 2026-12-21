@@ -70,13 +70,17 @@ def clean_and_seed_db():
         db.add(subcat)
         db.flush()
 
-        # Seed Figure 16 SLA rules (first response + resolution hours)
-        db.add_all([
-            SLARule(priority="CRITICAL", first_response_hours=2, hours=12),
-            SLARule(priority="HIGH", first_response_hours=6, hours=24),
-            SLARule(priority="MEDIUM", first_response_hours=12, hours=48),
-            SLARule(priority="LOW", first_response_hours=24, hours=96),
-        ])
+        # Seed authoritative SLA rules (proposed response + resolution deadline hours)
+        from app.rules.sla import AUTHORITATIVE_SLA_CONFIG
+        for level, cfg in AUTHORITATIVE_SLA_CONFIG.items():
+            db.add(
+                SLARule(
+                    priority=level,
+                    first_response_hours=cfg["proposed_response_hours"],
+                    hours=cfg["resolution_hours"],
+                    auto_escalate_on_breach=cfg["auto_escalate_on_breach"],
+                )
+            )
         db.flush()
 
         # Seed default test users

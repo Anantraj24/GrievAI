@@ -1,6 +1,6 @@
 import { Grievance, GrievanceStatus, PriorityLevel, FeedbackRating, UserRole } from '../types';
 import { storage } from './storage';
-import { INITIAL_GRIEVANCES } from './mockData';
+import { INITIAL_GRIEVANCES, INITIAL_SLA_POLICIES } from './mockData';
 import { AIEngine } from './aiEngine';
 import { api } from '../api/api';
 
@@ -161,6 +161,35 @@ export class GrievanceService {
       console.warn(`Could not fetch grievance ${id} from API:`, err);
     }
     return this.getById(id);
+  }
+
+  public static async getSLAPolicyAsync(): Promise<{
+    policy_version: string;
+    tiers: Array<{
+      priority: PriorityLevel;
+      resolution_hours: number;
+      proposed_response_hours: number;
+      auto_escalate_on_breach: boolean;
+      description?: string;
+    }>;
+  }> {
+    try {
+      const res = await api.get('/grievances/sla-policy');
+      if (res.data && Array.isArray(res.data.tiers)) {
+        return res.data;
+      }
+    } catch {
+      // Fallback mirrors authoritative backend defaults when offline
+    }
+    return {
+      policy_version: 'sla-v2.0',
+      tiers: INITIAL_SLA_POLICIES.map((p) => ({
+        priority: (p.priorityLevel || p.priority || 'MEDIUM') as PriorityLevel,
+        resolution_hours: p.resolutionHours,
+        proposed_response_hours: p.firstResponseHours,
+        auto_escalate_on_breach: p.autoEscalateOnBreach ?? true,
+      })),
+    };
   }
 
   /**

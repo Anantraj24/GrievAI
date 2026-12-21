@@ -10,7 +10,7 @@ from app.models import (
     SystemSetting,
     User,
 )
-from app.rules.priority import calculate_priority, score_priority
+from app.rules.priority import evaluate_deterministic_mcdm, score_priority
 from app.rules.sla import calculate_two_sla_deadlines
 from app.rules.routing import resolve_department_routing_detailed
 from app.schemas.enums import GrievanceStatus
@@ -98,7 +98,7 @@ def apply_routing(db: Session, grievance_id: uuid.UUID):
         if ai_analysis:
             ai_analysis.scoring_breakdown = score_result.to_dict()
     else:
-        priority_level, reasons = calculate_priority(
+        score_result = evaluate_deterministic_mcdm(
             text=full_text,
             category_name=cat_name,
             safety_signal=bool(signals.get("safety_signal", False)),
@@ -106,6 +106,10 @@ def apply_routing(db: Session, grievance_id: uuid.UUID):
             affected_scope=signals.get("affected_scope", "Individual"),
             duration_days=extracted.get("duration_days", 1),
         )
+        priority_level = score_result.priority
+        reasons = score_result.reasons
+        if ai_analysis:
+            ai_analysis.scoring_breakdown = score_result.to_dict()
 
     is_human_locked = grievance.human_reviewed_at is not None
     is_verified_safety_critical = (
@@ -157,7 +161,16 @@ def apply_routing(db: Session, grievance_id: uuid.UUID):
     threshold = get_routing_confidence_threshold(db)
     confidence = float(ai_analysis.classification_confidence or 0.0) if ai_analysis else 0.0
     is_fallback = bool(extracted.get("fallback")) or (ai_analysis is None) or (ai_analysis.status in {"LOW_CONFIDENCE", "PENDING"})
-    is_high_impact = bool(extracted.get("is_high_impact", False))
+    raw_impact = extracted.get("impact_score")
+    try:
+        high_impact_score = raw_impact is not None and float(raw_impact) >= 8.0
+    except (TypeError, ValueError):
+        high_impact_score = False
+    broad_scope = str(extracted.get("affected_scope") or signals.get("affected_scope") or "").lower() in {
+        "department",
+        "campus",
+    }
+    is_high_impact = bool(extracted.get("is_high_impact", False)) or high_impact_score or broad_scope
 
     if not is_human_locked and not grievance.assigned_department_id:
         can_auto_route = (

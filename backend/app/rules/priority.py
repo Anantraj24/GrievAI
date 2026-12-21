@@ -18,9 +18,15 @@ HIGH_KEYWORDS = [
 ]
 
 MEDIUM_KEYWORDS = [
-    "air conditioner", "ac not working", "fan broken", "plumbing", "leaking tap",
-    "door lock", "window broken", "projector", "chair broken", "room cleaning",
-    "garbage", "light bulb", "drainage"
+    "air conditioner", "ac not working", "fan broken", "ceiling fan", "plumbing",
+    "leaking tap", "tap leak", "door lock", "window broken", "projector",
+    "chair broken", "room cleaning", "garbage", "light bulb", "drainage", "squeaking",
+]
+
+LOW_KEYWORDS = [
+    "minor", "cosmetic", "paint peel", "wall paint", "notice board",
+    "suggestion", "feedback", "bench polish", "dustbin", "curtain",
+    "general inquiry", "optional", "beautification", "garden", "faded signboard",
 ]
 
 PRIORITY_RUBRIC: Dict[str, Dict[str, Any]] = {
@@ -238,6 +244,84 @@ def score_priority(
     )
 
 
+def evaluate_deterministic_mcdm(
+    text: str,
+    category_name: Optional[str] = None,
+    safety_signal: bool = False,
+    essential_service_signal: bool = False,
+    affected_scope: Optional[str] = "Individual",
+    duration_days: int = 1,
+    policy: PriorityPolicy = DEFAULT_PRIORITY_POLICY,
+) -> PriorityScoreResult:
+    """
+    Deterministic fallback scoring routed directly through the MCDM formula:
+        P = 0.30*S* + 0.25*U* + 0.20*I* + 0.25*R*
+    Maps verifiable rule signals onto [0, 10] rubric dimensions so initial intake
+    and offline AI fallback share the exact same MCDM threshold and override logic.
+    """
+    text_lower = (text or "").lower()
+    cat_lower = (category_name or "").lower()
+    scope_lower = (affected_scope or "Individual").lower()
+    extra_reasons: List[str] = []
+
+    matched_critical = next((kw for kw in CRITICAL_KEYWORDS if kw in text_lower), None)
+    is_safety_category = any(k in cat_lower for k in ("harassment", "ragging", "safety"))
+    matched_high = next((kw for kw in HIGH_KEYWORDS if kw in text_lower), None)
+    matched_medium = next((kw for kw in MEDIUM_KEYWORDS if kw in text_lower), None)
+    matched_low = next((kw for kw in LOW_KEYWORDS if kw in text_lower), None)
+    is_high_cat = any(k in cat_lower for k in ("hostel", "mess", "sanitation", "academic"))
+    is_broad_scope = scope_lower in {"hostel", "floor", "department", "campus"}
+
+    if safety_signal or matched_critical or is_safety_category:
+        s_val, u_val, i_val, r_val = 9.0, 9.0, 7.0, 9.5
+        if safety_signal:
+            extra_reasons.append("AI triage identified an active safety/harassment risk flag.")
+        if matched_critical:
+            extra_reasons.append(f"Contains critical safety-related keyword: '{matched_critical}'.")
+        if is_safety_category:
+            extra_reasons.append(f"Mandatory critical priority for {category_name} cases.")
+    elif essential_service_signal or matched_high or is_broad_scope or is_high_cat or (duration_days or 1) >= 7:
+        s_val = 7.0
+        u_val = 8.0
+        i_val = 7.0 if is_broad_scope else 5.5
+        r_val = 4.0
+        if essential_service_signal:
+            extra_reasons.append("Affects an essential campus lifeline/service (water/electricity/exam).")
+        if matched_high:
+            extra_reasons.append(f"Urgent operational keyword identified: '{matched_high}'.")
+        if is_broad_scope:
+            extra_reasons.append(f"Broad impact scope reported: '{affected_scope}'.")
+        if is_high_cat and not (matched_high or essential_service_signal or is_broad_scope):
+            extra_reasons.append(f"High priority policy for {category_name} cases.")
+        if (duration_days or 1) >= 7:
+            extra_reasons.append(f"Issue has persisted for {duration_days} days without resolution.")
+    elif matched_low and not matched_medium and (duration_days or 1) < 3:
+        s_val, u_val, i_val, r_val = 2.0, 2.0, 2.0, 0.0
+        extra_reasons.append(f"Minor low-urgency request indicator matched: '{matched_low}'.")
+    else:
+        s_val, u_val, i_val, r_val = 5.0, 5.0, 3.0, 2.0
+        if matched_medium:
+            extra_reasons.append(f"Standard maintenance infrastructure keyword matched: '{matched_medium}'.")
+        if (duration_days or 1) >= 3:
+            extra_reasons.append(f"Issue ongoing for {duration_days} days.")
+        if not extra_reasons:
+            extra_reasons.append("Standard grievance policy triage.")
+
+    res = score_priority(
+        severity=s_val,
+        urgency=u_val,
+        impact=i_val,
+        safety_risk=r_val,
+        text=text,
+        safety_signal=safety_signal or is_safety_category,
+        policy=policy,
+    )
+    # Preserve explicit domain rationale alongside MCDM override explanations without duplication
+    combined = list(dict.fromkeys(extra_reasons + res.reasons))
+    res.reasons = combined
+    return res
+
+
 def calculate_priority(
     text: str,
     category_name: Optional[str] = None,
@@ -248,67 +332,15 @@ def calculate_priority(
 ) -> Tuple[PriorityLevel, List[str]]:
     """
     Compatibility wrapper for deterministic rule-based priority triage.
-    Retains legacy keyword/category/duration rules when numerical rubric scores are absent.
+    Delegates to evaluate_deterministic_mcdm -> score_priority (P = 0.30S + 0.25U + 0.20I + 0.25R).
     Returns (PriorityLevel, List[reasons])
     """
-    text_lower = text.lower()
-    reasons: List[str] = []
-
-    # 1. Check Safety Critical Signals
-    if safety_signal:
-        reasons.append("AI triage identified an active safety/harassment risk flag.")
-        return PriorityLevel.CRITICAL, reasons
-
-    for kw in CRITICAL_KEYWORDS:
-        if kw in text_lower:
-            reasons.append(f"Contains critical safety-related keyword: '{kw}'.")
-            return PriorityLevel.CRITICAL, reasons
-
-    # 2. Check High Urgency / Essential Service Signals
-    is_high = False
-    if essential_service_signal:
-        reasons.append("Affects an essential campus lifeline/service (water/electricity/exam).")
-        is_high = True
-
-    for kw in HIGH_KEYWORDS:
-        if kw in text_lower:
-            reasons.append(f"Urgent operational keyword identified: '{kw}'.")
-            is_high = True
-            break
-
-    if affected_scope and affected_scope.lower() in ["hostel", "floor", "department", "campus"]:
-        reasons.append(f"Broad impact scope reported: '{affected_scope}'.")
-        is_high = True
-
-    if is_high:
-        return PriorityLevel.HIGH, reasons
-
-    # 3. Category taxonomy policy check takes precedence
-    if category_name:
-        cat_lower = category_name.lower()
-        if any(k in cat_lower for k in ["harassment", "ragging", "safety"]):
-            reasons.append(f"Mandatory critical priority for {category_name} cases.")
-            return PriorityLevel.CRITICAL, reasons
-        if any(k in cat_lower for k in ["hostel", "mess", "sanitation", "academic"]):
-            reasons.append(f"High priority policy for {category_name} cases.")
-            return PriorityLevel.HIGH, reasons
-
-    # 4. Check Medium Keywords
-    for kw in MEDIUM_KEYWORDS:
-        if kw in text_lower:
-            reasons.append(f"Standard maintenance infrastructure keyword matched: '{kw}'.")
-            break
-
-    # 5. Escalate if issue has persisted (only escalates, never demotes)
-    if duration_days is not None:
-        if duration_days >= 7:
-            reasons.append(f"Issue has persisted for {duration_days} days without resolution.")
-            return PriorityLevel.HIGH, reasons
-        elif duration_days >= 3:
-            reasons.append(f"Issue ongoing for {duration_days} days.")
-            return PriorityLevel.MEDIUM, reasons
-
-    if not reasons:
-        reasons.append("Standard grievance policy triage.")
-
-    return PriorityLevel.MEDIUM, reasons
+    result = evaluate_deterministic_mcdm(
+        text=text,
+        category_name=category_name,
+        safety_signal=safety_signal,
+        essential_service_signal=essential_service_signal,
+        affected_scope=affected_scope,
+        duration_days=duration_days,
+    )
+    return result.priority, result.reasons

@@ -197,8 +197,8 @@ export const INITIAL_SLA_POLICIES: SLAPolicy[] = [
     id: 'sla_low',
     priority: 'LOW',
     firstResponseHours: 24,
-    resolutionHours: 96,
-    autoEscalationHours: 72,
+    resolutionHours: 120,
+    autoEscalationHours: 96,
     notificationFrequencyHours: 24,
   },
 ];
