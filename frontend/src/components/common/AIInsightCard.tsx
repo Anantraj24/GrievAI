@@ -19,9 +19,20 @@ export const AIInsightCard: React.FC<AIInsightCardProps> = ({
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-3 pb-3 border-b border-line">
         <div>
-          <h3 className="text-base font-semibold text-ink">Advisory triage assessment</h3>
+          <h3 className="text-base font-semibold text-ink">
+            {analysis.previewMode === 'rule_based_preliminary' ||
+            analysis.previewMode === 'local_offline_rule' ||
+            analysis.previewMode === 'rule_fallback'
+              ? 'Preliminary rule-based suggestion'
+              : 'Advisory triage assessment'}
+          </h3>
           <p className="text-xs text-muted mt-0.5">
-            Automated classification and routing recommendation
+            {analysis.previewMode === 'rule_based_preliminary' ||
+            analysis.previewMode === 'local_offline_rule'
+              ? 'Deterministic MCDM & keyword rules (not Ollama LLM inference)'
+              : analysis.previewMode === 'ollama_live'
+                ? 'Live Ollama LLM preview (confirmable post-submission)'
+                : 'Automated classification and routing recommendation'}
           </p>
         </div>
 
@@ -42,7 +53,9 @@ export const AIInsightCard: React.FC<AIInsightCardProps> = ({
           </div>
         ) : (
           <span className="text-xs px-2.5 py-1 rounded-tag bg-canvas border border-line text-muted">
-            Rule-based triage
+            {analysis.previewMode === 'local_offline_rule'
+              ? 'Offline rule suggestion'
+              : 'Rule-based suggestion'}
           </span>
         )}
       </div>

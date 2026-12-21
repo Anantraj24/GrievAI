@@ -15,6 +15,35 @@ class GrievanceCreate(GrievanceBase):
     category_id: Optional[UUID] = None
     subcategory_id: Optional[UUID] = None
 
+class TriagePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(None, max_length=200)
+    description: str = Field(..., min_length=15, max_length=4000)
+    location: Optional[str] = Field(None, max_length=300)
+    category_id: Optional[UUID] = None
+    use_ai: bool = False
+
+
+class TriagePreviewResponse(BaseModel):
+    mode: Literal["rule_based_preliminary", "ollama_live", "rule_fallback"]
+    is_real_ai: bool
+    provider: str
+    model_name: Optional[str] = None
+    fallback: bool = False
+    fallback_reason: Optional[str] = None
+    category: str
+    subcategory: Optional[str] = None
+    recommended_department: str
+    routing_reason: str
+    priority: str
+    priority_reasons: List[str]
+    scoring_breakdown: dict
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    issue_summary: str
+    safety_signal: bool = False
+
+
 class StatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -109,12 +138,18 @@ class FeedbackCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rating: int = Field(..., ge=1, le=5)
+    ease_of_use: Optional[int] = Field(None, ge=1, le=5)
+    accessibility_rating: Optional[int] = Field(None, ge=1, le=5)
+    response_time_rating: Optional[int] = Field(None, ge=1, le=5)
     tags: Optional[List[str]] = Field(None, max_length=10)
     feedback_text: Optional[str] = Field(None, max_length=2000)
 
 class FeedbackResponse(BaseModel):
     id: UUID
     rating: int
+    ease_of_use: Optional[int] = None
+    accessibility_rating: Optional[int] = None
+    response_time_rating: Optional[int] = None
     tags: Optional[List[str]] = None
     feedback_text: Optional[str] = None
     submitted_at: datetime

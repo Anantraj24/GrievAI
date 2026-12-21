@@ -1,0 +1,137 @@
+{
+  "experiment": "Experiment C \u2014 Computational Performance Benchmarks",
+  "generated_at": "2026-12-21T23:44:54.233551+00:00",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.14.4",
+    "processor": "Intel64 Family 6 Model 198 Stepping 2, GenuineIntel",
+    "cpu_count": 20,
+    "database": "Isolated SQLite WAL (pgvector unavailable locally)"
+  },
+  "vector_search_benchmarks": [
+    {
+      "dataset_size": 500,
+      "dim": 1024,
+      "note": "SQLite Python cosine scan vs NumPy BLAS & 20% category-partitioned index approximation (PostgreSQL pgvector HNSW unavailable locally).",
+      "full_python_cosine_scan": {
+        "count": 10,
+        "min_ms": 91.819,
+        "median_ms": 113.5,
+        "p95_ms": 177.25,
+        "max_ms": 177.25
+      },
+      "indexed_numpy_full": {
+        "count": 10,
+        "min_ms": 0.26,
+        "median_ms": 0.288,
+        "p95_ms": 0.337,
+        "max_ms": 0.337
+      },
+      "partitioned_indexed_scan": {
+        "count": 10,
+        "min_ms": 0.022,
+        "median_ms": 0.028,
+        "p95_ms": 0.069,
+        "max_ms": 0.069
+      }
+    },
+    {
+      "dataset_size": 2000,
+      "dim": 1024,
+      "note": "SQLite Python cosine scan vs NumPy BLAS & 20% category-partitioned index approximation (PostgreSQL pgvector HNSW unavailable locally).",
+      "full_python_cosine_scan": {
+        "count": 8,
+        "min_ms": 667.545,
+        "median_ms": 710.403,
+        "p95_ms": 759.38,
+        "max_ms": 759.38
+      },
+      "indexed_numpy_full": {
+        "count": 8,
+        "min_ms": 0.444,
+        "median_ms": 0.499,
+        "p95_ms": 0.628,
+        "max_ms": 0.628
+      },
+      "partitioned_indexed_scan": {
+        "count": 8,
+        "min_ms": 0.119,
+        "median_ms": 0.132,
+        "p95_ms": 0.157,
+        "max_ms": 0.157
+      }
+    }
+  ],
+  "api_and_concurrency": {
+    "api_latencies": {
+      "get_health": {
+        "count": 15,
+        "min_ms": 1.553,
+        "median_ms": 2.224,
+        "p95_ms": 2.737,
+        "max_ms": 2.913
+      },
+      "post_grievance": {
+        "count": 15,
+        "min_ms": 14.755,
+        "median_ms": 16.262,
+        "p95_ms": 17.783,
+        "max_ms": 61.967
+      },
+      "get_grievances": {
+        "count": 15,
+        "min_ms": 8.532,
+        "median_ms": 18.587,
+        "p95_ms": 34.377,
+        "max_ms": 35.369
+      },
+      "get_analytics": {
+        "count": 15,
+        "min_ms": 8.575,
+        "median_ms": 9.565,
+        "p95_ms": 11.438,
+        "max_ms": 13.115
+      },
+      "get_audit_verify": {
+        "count": 15,
+        "min_ms": 6.135,
+        "median_ms": 6.649,
+        "p95_ms": 8.131,
+        "max_ms": 10.844
+      }
+    },
+    "concurrent_submissions": {
+      "requests": 24,
+      "workers": 6,
+      "total_wall_seconds": 0.532,
+      "throughput_rps": 45.1,
+      "latency": {
+        "count": 24,
+        "min_ms": 20.16,
+        "median_ms": 71.138,
+        "p95_ms": 278.329,
+        "max_ms": 529.174
+      }
+    }
+  },
+  "ai_inference_latency": {
+    "status": "COMPLETED",
+    "llm_model": "llama3",
+    "embed_model": "bge-m3",
+    "warmup_cold_combined_ms": 7450.87,
+    "warm_llm_triage_latency": {
+      "count": 5,
+      "min_ms": 2968.403,
+      "median_ms": 3110.447,
+      "p95_ms": 3469.881,
+      "max_ms": 3469.881
+    },
+    "warm_bge_m3_embedding_latency": {
+      "count": 5,
+      "min_ms": 524.501,
+      "median_ms": 568.44,
+      "p95_ms": 4440.915,
+      "max_ms": 4440.915
+    }
+  }
+}

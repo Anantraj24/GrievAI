@@ -26,6 +26,8 @@ from app.schemas.grievance import (
     GrievanceCreate,
     GrievanceResponse,
     GrievanceListResponse,
+    TriagePreviewRequest,
+    TriagePreviewResponse,
     StatusUpdate,
     AssignmentUpdate,
     TriageCorrectionRequest,
@@ -373,6 +375,131 @@ def get_sla_policy_catalog(
     return get_authoritative_sla_catalog(db)
 
 
+@router.post(
+    "/triage-preview",
+    response_model=TriagePreviewResponse,
+    dependencies=[Depends(enforce_rate_limit("triage_preview", limit=15, window_seconds=60))],
+)
+async def preview_grievance_triage(
+    payload: TriagePreviewRequest,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+) -> Any:
+    """
+    Honest draft triage preview endpoint:
+    - use_ai=False returns deterministic rule-based MCDM suggestions immediately.
+    - use_ai=True invokes Ollama llama3 with graceful rule fallback if offline.
+    """
+    from app.ai.ai_service import ai_client, sanitize_text_input
+    from app.rules.routing import resolve_department_routing_detailed
+
+    cat_name = None
+    if payload.category_id:
+        cat_obj = db.query(Category).filter(Category.id == payload.category_id).first()
+        if cat_obj:
+            cat_name = cat_obj.name
+
+    combined_text = f"{payload.title or ''} {payload.description}".strip()
+    det_mcdm = evaluate_deterministic_mcdm(text=combined_text, category_name=cat_name)
+
+    def _dept_name(dept_id) -> str:
+        if not dept_id:
+            return "Human Triage Review Queue"
+        d = db.query(Department).filter(Department.id == dept_id).first()
+        return d.name if d else "Assigned Department"
+
+    if not payload.use_ai:
+        dept_id, _, route_reason = resolve_department_routing_detailed(
+            db=db,
+            category_id=payload.category_id,
+            category_name=cat_name or "Estate & Campus Facilities",
+        )
+        return TriagePreviewResponse(
+            mode="rule_based_preliminary",
+            is_real_ai=False,
+            provider="deterministic_rules",
+            model_name=None,
+            fallback=False,
+            category=cat_name or "Pending AI Classification",
+            subcategory=None,
+            recommended_department=_dept_name(dept_id),
+            routing_reason=f"Preliminary rule-based suggestion ({route_reason}). Full AI triage runs after submission.",
+            priority=det_mcdm.priority.value,
+            priority_reasons=det_mcdm.reasons,
+            scoring_breakdown=det_mcdm.to_dict(),
+            confidence=0.0,
+            issue_summary=sanitize_text_input(payload.description, max_length=160),
+            safety_signal=det_mcdm.priority.value == "CRITICAL",
+        )
+
+    nlu = await ai_client.analyze_grievance(text=combined_text, location=payload.location)
+    is_fallback = bool(nlu.get("fallback"))
+    if is_fallback:
+        dept_id, _, route_reason = resolve_department_routing_detailed(
+            db=db,
+            category_id=payload.category_id,
+            category_name=cat_name,
+        )
+        return TriagePreviewResponse(
+            mode="rule_fallback",
+            is_real_ai=False,
+            provider=str(nlu.get("provider") or "unavailable"),
+            model_name=nlu.get("model_name"),
+            fallback=True,
+            fallback_reason=str(nlu.get("fallback_reason") or "model_unavailable"),
+            category=cat_name or "Other",
+            subcategory=None,
+            recommended_department=_dept_name(dept_id),
+            routing_reason=f"AI preview unavailable; preliminary rule suggestion applied ({route_reason}).",
+            priority=det_mcdm.priority.value,
+            priority_reasons=det_mcdm.reasons,
+            scoring_breakdown=det_mcdm.to_dict(),
+            confidence=0.0,
+            issue_summary=sanitize_text_input(payload.description, max_length=160),
+            safety_signal=det_mcdm.priority.value == "CRITICAL",
+        )
+
+    has_numeric = any(
+        nlu.get(k) is not None
+        for k in ("severity_score", "urgency_score", "impact_score", "safety_risk_score")
+    )
+    if has_numeric:
+        scored = score_priority(
+            severity=nlu.get("severity_score"),
+            urgency=nlu.get("urgency_score"),
+            impact=nlu.get("impact_score"),
+            safety_risk=nlu.get("safety_risk_score"),
+            text=combined_text,
+            safety_signal=bool(nlu.get("safety_signal", False)),
+        )
+    else:
+        scored = det_mcdm
+
+    resolved_cat = cat_name or str(nlu.get("category") or "Other")
+    dept_id, _, route_reason = resolve_department_routing_detailed(
+        db=db,
+        category_id=payload.category_id,
+        category_name=resolved_cat,
+    )
+    return TriagePreviewResponse(
+        mode="ollama_live",
+        is_real_ai=True,
+        provider=str(nlu.get("provider") or "ollama"),
+        model_name=str(nlu.get("model_name") or "llama3"),
+        fallback=False,
+        category=resolved_cat,
+        subcategory=nlu.get("subcategory"),
+        recommended_department=_dept_name(dept_id),
+        routing_reason=route_reason,
+        priority=scored.priority.value,
+        priority_reasons=scored.reasons,
+        scoring_breakdown=scored.to_dict(),
+        confidence=float(nlu.get("confidence") or 0.0),
+        issue_summary=str(nlu.get("issue_summary") or sanitize_text_input(payload.description, max_length=160)),
+        safety_signal=bool(nlu.get("safety_signal", False)) or scored.priority.value == "CRITICAL",
+    )
+
+
 @router.get("/{id}", response_model=GrievanceResponse)
 def get_grievance_by_id(
     id: uuid.UUID,
@@ -673,6 +800,9 @@ def submit_feedback(
         grievance_id=grievance.id,
         student_id=current_user.id,
         satisfaction_rating=feedback_in.rating,
+        ease_of_use=feedback_in.ease_of_use,
+        accessibility_rating=feedback_in.accessibility_rating,
+        response_time_rating=feedback_in.response_time_rating,
         comment=feedback_in.feedback_text
     )
     db.add(feedback)
@@ -682,6 +812,9 @@ def submit_feedback(
     return FeedbackResponse(
         id=feedback.id,
         rating=feedback.satisfaction_rating,
+        ease_of_use=feedback.ease_of_use,
+        accessibility_rating=feedback.accessibility_rating,
+        response_time_rating=feedback.response_time_rating,
         tags=feedback_in.tags,
         feedback_text=feedback.comment,
         submitted_at=feedback.created_at

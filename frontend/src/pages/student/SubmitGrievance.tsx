@@ -1,11 +1,10 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Upload, X, FileText, Image as ImageIcon, Send, Info } from 'lucide-react';
+import { Upload, X, FileText, Image as ImageIcon, Send, Info, Sparkles } from 'lucide-react';
 import Layout from '../../components/Layout';
 import { useAuth } from '../../context/AuthContext';
 import { GrievanceService } from '../../services/grievanceService';
 import { AdminService } from '../../services/adminService';
-import { AIEngine } from '../../services/aiEngine';
 import { AIAnalysisResult, Category } from '../../types';
 import { AIInsightCard } from '../../components/common/AIInsightCard';
 import { Button } from '../../components/ui/Button';
@@ -49,6 +48,8 @@ const SubmitGrievance: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [liveAnalysis, setLiveAnalysis] = useState<AIAnalysisResult | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isRunningAiPreview, setIsRunningAiPreview] = useState(false);
+  const aiAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,30 +65,89 @@ const SubmitGrievance: React.FC = () => {
     };
   }, []);
 
-  // Debounced advisory triage preview
+  // Debounced honest preliminary rule-based preview from backend (with AbortController cancellation)
   useEffect(() => {
     const trimmed = description.trim();
-    if (trimmed.length <= 15) {
+    if (trimmed.length < 15) {
       return;
     }
 
-    const startTimer = setTimeout(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
       setIsAnalyzing(true);
-    }, 80);
-
-    const analyzeTimer = setTimeout(() => {
-      const result = AIEngine.analyze(trimmed, location);
-      setLiveAnalysis(result);
-      setIsAnalyzing(false);
-    }, 350);
+      const matchedCat = categories.find(
+        (c) => c.id === selectedCategory || c.name === selectedCategory
+      );
+      GrievanceService.previewTriageAsync(
+        {
+          title: title.trim() || undefined,
+          description: trimmed,
+          location: location.trim() || undefined,
+          category_id:
+            matchedCat && /^[0-9a-f-]{36}$/i.test(matchedCat.id) ? matchedCat.id : undefined,
+          use_ai: false,
+        },
+        controller.signal
+      )
+        .then((res) => {
+          if (!controller.signal.aborted) {
+            setLiveAnalysis(res);
+          }
+        })
+        .catch(() => {
+          // Ignore aborted requests cleanly
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setIsAnalyzing(false);
+        });
+    }, 450);
 
     return () => {
-      clearTimeout(startTimer);
-      clearTimeout(analyzeTimer);
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [description, location]);
+  }, [title, description, location, selectedCategory, categories]);
 
-  const shownAnalysis = description.trim().length > 15 ? liveAnalysis : null;
+  const handleRunLiveAiPreview = async () => {
+    const trimmed = description.trim();
+    if (trimmed.length < 15) return;
+
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+
+    setIsRunningAiPreview(true);
+    try {
+      const matchedCat = categories.find(
+        (c) => c.id === selectedCategory || c.name === selectedCategory
+      );
+      const res = await GrievanceService.previewTriageAsync(
+        {
+          title: title.trim() || undefined,
+          description: trimmed,
+          location: location.trim() || undefined,
+          category_id:
+            matchedCat && /^[0-9a-f-]{36}$/i.test(matchedCat.id) ? matchedCat.id : undefined,
+          use_ai: true,
+        },
+        controller.signal
+      );
+      if (!controller.signal.aborted) {
+        setLiveAnalysis(res);
+        if (res.fallback) {
+          toast.info('Ollama unavailable; preliminary rule suggestion applied.');
+        } else {
+          toast.success('Live Ollama (llama3) preview updated.');
+        }
+      }
+    } catch {
+      // Canceled or failed cleanly
+    } finally {
+      if (!controller.signal.aborted) setIsRunningAiPreview(false);
+    }
+  };
+
+  const shownAnalysis = description.trim().length >= 15 ? liveAnalysis : null;
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -363,12 +423,29 @@ const SubmitGrievance: React.FC = () => {
 
           {/* Live Triage Preview */}
           <aside className="lg:col-span-5 flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-ink">Live triage preview</h2>
-              {shownAnalysis && (
-                <span className="text-xs font-medium px-2 py-0.5 rounded-tag bg-status-success-bg text-status-success border border-status-success-border">
-                  Preview ready
-                </span>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">
+                  {shownAnalysis?.previewMode === 'ollama_live'
+                    ? 'Live Ollama preview'
+                    : 'Preliminary rule-based suggestion'}
+                </h2>
+                <p className="text-[11px] text-muted">
+                  Full Ollama + BGE-M3 analysis runs asynchronously after submission.
+                </p>
+              </div>
+              {description.trim().length >= 15 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={isRunningAiPreview}
+                  loadingLabel="Querying Ollama..."
+                  onClick={handleRunLiveAiPreview}
+                >
+                  <Sparkles className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
+                  Run Ollama AI preview
+                </Button>
               )}
             </div>
 

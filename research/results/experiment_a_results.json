@@ -1,0 +1,1315 @@
+{
+  "experiment": "Experiment A \u2014 Multilingual Priority Consistency",
+  "dataset_version": "multilingual-priority-25-pairs-v1.0",
+  "pair_count": 25,
+  "message_count": 50,
+  "generated_at": "2026-12-21T23:48:36.717604+00:00",
+  "modes": {
+    "rule_initial_no_category": {
+      "overall": {
+        "total": 50,
+        "correct": 48,
+        "accuracy": 0.96,
+        "macro_f1": 0.9625668449197861,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 8,
+            "tp": 8,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 14,
+            "tp": 14,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "HIGH": {
+            "support": 18,
+            "tp": 16,
+            "fp": 0,
+            "fn": 2,
+            "precision": 1.0,
+            "recall": 0.8888888888888888,
+            "f1": 0.9411764705882353
+          },
+          "CRITICAL": {
+            "support": 10,
+            "tp": 10,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 8,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 14,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 16,
+            "CRITICAL": 2
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 10
+          }
+        }
+      },
+      "english": {
+        "total": 25,
+        "correct": 24,
+        "accuracy": 0.96,
+        "macro_f1": 0.9625668449197861,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 8,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8888888888888888,
+            "f1": 0.9411764705882353
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 7,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 8,
+            "CRITICAL": 1
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "hinglish": {
+        "total": 25,
+        "correct": 24,
+        "accuracy": 0.96,
+        "macro_f1": 0.9625668449197861,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 8,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8888888888888888,
+            "f1": 0.9411764705882353
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 7,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 8,
+            "CRITICAL": 1
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "safety_detection": {
+        "tp": 10,
+        "tn": 38,
+        "fp": 2,
+        "fn": 0,
+        "support_pos": 10,
+        "support_neg": 40,
+        "accuracy": 0.96,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "fpr": 0.05,
+        "fnr": 0.0
+      },
+      "en_hinglish_pair_agreement": {
+        "agreeing_pairs": 25,
+        "total_pairs": 25,
+        "agreement_rate": 1.0
+      }
+    },
+    "rule_category_assisted": {
+      "overall": {
+        "total": 50,
+        "correct": 47,
+        "accuracy": 0.94,
+        "macro_f1": 0.9465848965848965,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 8,
+            "tp": 8,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 14,
+            "tp": 13,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9285714285714286,
+            "f1": 0.9629629629629629
+          },
+          "HIGH": {
+            "support": 18,
+            "tp": 16,
+            "fp": 1,
+            "fn": 2,
+            "precision": 0.9411764705882353,
+            "recall": 0.8888888888888888,
+            "f1": 0.9142857142857143
+          },
+          "CRITICAL": {
+            "support": 10,
+            "tp": 10,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 8,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 13,
+            "HIGH": 1,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 16,
+            "CRITICAL": 2
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 10
+          }
+        }
+      },
+      "english": {
+        "total": 25,
+        "correct": 23,
+        "accuracy": 0.92,
+        "macro_f1": 0.9302641802641802,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 6,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8571428571428571,
+            "f1": 0.9230769230769231
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 8,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8888888888888888,
+            "recall": 0.8888888888888888,
+            "f1": 0.8888888888888888
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 6,
+            "HIGH": 1,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 8,
+            "CRITICAL": 1
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "hinglish": {
+        "total": 25,
+        "correct": 24,
+        "accuracy": 0.96,
+        "macro_f1": 0.9625668449197861,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 7,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 8,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.8888888888888888,
+            "f1": 0.9411764705882353
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 1,
+            "fn": 0,
+            "precision": 0.8333333333333334,
+            "recall": 1.0,
+            "f1": 0.9090909090909091
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 0,
+            "MEDIUM": 7,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 8,
+            "CRITICAL": 1
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "safety_detection": {
+        "tp": 10,
+        "tn": 38,
+        "fp": 2,
+        "fn": 0,
+        "support_pos": 10,
+        "support_neg": 40,
+        "accuracy": 0.96,
+        "precision": 0.8333333333333334,
+        "recall": 1.0,
+        "f1": 0.9090909090909091,
+        "fpr": 0.05,
+        "fnr": 0.0
+      },
+      "en_hinglish_pair_agreement": {
+        "agreeing_pairs": 24,
+        "total_pairs": 25,
+        "agreement_rate": 0.96
+      }
+    },
+    "ai_assisted_llama3_mcdm": {
+      "status": "COMPLETED",
+      "fallback_count": 0,
+      "overall": {
+        "total": 50,
+        "correct": 20,
+        "accuracy": 0.4,
+        "macro_f1": 0.3829121501023029,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 8,
+            "tp": 8,
+            "fp": 15,
+            "fn": 0,
+            "precision": 0.34782608695652173,
+            "recall": 1.0,
+            "f1": 0.5161290322580645
+          },
+          "MEDIUM": {
+            "support": 14,
+            "tp": 1,
+            "fp": 11,
+            "fn": 13,
+            "precision": 0.08333333333333333,
+            "recall": 0.07142857142857142,
+            "f1": 0.07692307692307693
+          },
+          "HIGH": {
+            "support": 18,
+            "tp": 1,
+            "fp": 0,
+            "fn": 17,
+            "precision": 1.0,
+            "recall": 0.05555555555555555,
+            "f1": 0.10526315789473684
+          },
+          "CRITICAL": {
+            "support": 10,
+            "tp": 10,
+            "fp": 4,
+            "fn": 0,
+            "precision": 0.7142857142857143,
+            "recall": 1.0,
+            "f1": 0.8333333333333334
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 8,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 13,
+            "MEDIUM": 1,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 2,
+            "MEDIUM": 11,
+            "HIGH": 1,
+            "CRITICAL": 4
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 10
+          }
+        }
+      },
+      "english": {
+        "total": 25,
+        "correct": 11,
+        "accuracy": 0.44,
+        "macro_f1": 0.43012820512820515,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 7,
+            "fn": 0,
+            "precision": 0.36363636363636365,
+            "recall": 1.0,
+            "f1": 0.5333333333333333
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 1,
+            "fp": 5,
+            "fn": 6,
+            "precision": 0.16666666666666666,
+            "recall": 0.14285714285714285,
+            "f1": 0.15384615384615385
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 1,
+            "fp": 0,
+            "fn": 8,
+            "precision": 1.0,
+            "recall": 0.1111111111111111,
+            "f1": 0.2
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.7142857142857143,
+            "recall": 1.0,
+            "f1": 0.8333333333333334
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 6,
+            "MEDIUM": 1,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 1,
+            "MEDIUM": 5,
+            "HIGH": 1,
+            "CRITICAL": 2
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "hinglish": {
+        "total": 25,
+        "correct": 9,
+        "accuracy": 0.36,
+        "macro_f1": 0.33333333333333337,
+        "macro_f1_classes_count": 4,
+        "per_class": {
+          "LOW": {
+            "support": 4,
+            "tp": 4,
+            "fp": 8,
+            "fn": 0,
+            "precision": 0.3333333333333333,
+            "recall": 1.0,
+            "f1": 0.5
+          },
+          "MEDIUM": {
+            "support": 7,
+            "tp": 0,
+            "fp": 6,
+            "fn": 7,
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "HIGH": {
+            "support": 9,
+            "tp": 0,
+            "fp": 0,
+            "fn": 9,
+            "precision": null,
+            "recall": 0.0,
+            "f1": 0.0
+          },
+          "CRITICAL": {
+            "support": 5,
+            "tp": 5,
+            "fp": 2,
+            "fn": 0,
+            "precision": 0.7142857142857143,
+            "recall": 1.0,
+            "f1": 0.8333333333333334
+          }
+        },
+        "confusion_matrix": {
+          "LOW": {
+            "LOW": 4,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "MEDIUM": {
+            "LOW": 7,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 0
+          },
+          "HIGH": {
+            "LOW": 1,
+            "MEDIUM": 6,
+            "HIGH": 0,
+            "CRITICAL": 2
+          },
+          "CRITICAL": {
+            "LOW": 0,
+            "MEDIUM": 0,
+            "HIGH": 0,
+            "CRITICAL": 5
+          }
+        }
+      },
+      "safety_detection": {
+        "tp": 10,
+        "tn": 36,
+        "fp": 4,
+        "fn": 0,
+        "support_pos": 10,
+        "support_neg": 40,
+        "accuracy": 0.92,
+        "precision": 0.7142857142857143,
+        "recall": 1.0,
+        "f1": 0.8333333333333334,
+        "fpr": 0.1,
+        "fnr": 0.0
+      },
+      "en_hinglish_pair_agreement": {
+        "agreeing_pairs": 20,
+        "total_pairs": 25,
+        "agreement_rate": 0.8
+      }
+    }
+  },
+  "per_message_predictions": [
+    {
+      "pair_id": "MP-01",
+      "lang": "en",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-01",
+      "lang": "hinglish",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-02",
+      "lang": "en",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-02",
+      "lang": "hinglish",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-03",
+      "lang": "en",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-03",
+      "lang": "hinglish",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-04",
+      "lang": "en",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-04",
+      "lang": "hinglish",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-05",
+      "lang": "en",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Campus Safety & Harassment",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-05",
+      "lang": "hinglish",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-06",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-06",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-07",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-07",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-08",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-08",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "CRITICAL",
+      "pred_rule_with_cat": "CRITICAL",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-09",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "HIGH",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-09",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-10",
+      "lang": "en",
+      "reference_category": "IT & Digital Services",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-10",
+      "lang": "hinglish",
+      "reference_category": "IT & Digital Services",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-11",
+      "lang": "en",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Academic Affairs",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-11",
+      "lang": "hinglish",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Academic Affairs",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-12",
+      "lang": "en",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "IT & Digital Services",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-12",
+      "lang": "hinglish",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Academic Affairs",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-13",
+      "lang": "en",
+      "reference_category": "Finance & Accounts",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Finance & Accounts",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-13",
+      "lang": "hinglish",
+      "reference_category": "Finance & Accounts",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Academic Affairs",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-14",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "CRITICAL",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-14",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "pred_rule_no_cat": "HIGH",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-15",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-15",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-16",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "HIGH",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-16",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-17",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "MEDIUM",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-17",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-18",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-18",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-19",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-19",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-20",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-20",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-21",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-21",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "pred_rule_no_cat": "MEDIUM",
+      "pred_rule_with_cat": "MEDIUM",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-22",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-22",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-23",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-23",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Hostel & Residence",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-24",
+      "lang": "en",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-24",
+      "lang": "hinglish",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-25",
+      "lang": "en",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    },
+    {
+      "pair_id": "MP-25",
+      "lang": "hinglish",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "pred_rule_no_cat": "LOW",
+      "pred_rule_with_cat": "LOW",
+      "pred_ai_assisted": "LOW",
+      "ai_category": "Estate & Campus Facilities",
+      "ai_fallback": false
+    }
+  ]
+}

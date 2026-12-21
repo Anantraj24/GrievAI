@@ -29,6 +29,9 @@ const RateExperience: React.FC = () => {
   const [grievance, setGrievance] = useState<Grievance | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [rating, setRating] = useState<number>(5);
+  const [easeOfUse, setEaseOfUse] = useState<number>(5);
+  const [accessibilityRating, setAccessibilityRating] = useState<number>(5);
+  const [responseTimeRating, setResponseTimeRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [selectedTags, setSelectedTags] = useState<string[]>([
     'Prompt Resolution',
@@ -76,7 +79,11 @@ const RateExperience: React.FC = () => {
     const note = feedbackText.trim() || 'Thank you for resolving this issue promptly.';
     setIsSubmitting(true);
     try {
-      await GrievanceService.submitFeedbackAsync(grievance.id, rating, note, selectedTags);
+      await GrievanceService.submitFeedbackAsync(grievance.id, rating, note, selectedTags, {
+        easeOfUse,
+        accessibilityRating,
+        responseTimeRating,
+      });
       GrievanceService.submitFeedback(grievance.id, {
         rating,
         tags: selectedTags,
@@ -161,6 +168,37 @@ const RateExperience: React.FC = () => {
                     ? 'Neutral'
                     : 'Needs improvement'}
             </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {(
+              [
+                { label: 'Ease of use', val: easeOfUse, setVal: setEaseOfUse },
+                { label: 'Accessibility', val: accessibilityRating, setVal: setAccessibilityRating },
+                { label: 'Perceived response time', val: responseTimeRating, setVal: setResponseTimeRating },
+              ] as const
+            ).map((dim) => (
+              <div key={dim.label} className="bg-canvas border border-line rounded-control p-3 flex flex-col gap-2">
+                <span className="text-xs font-medium text-ink">{dim.label}</span>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((score) => (
+                    <button
+                      key={score}
+                      type="button"
+                      aria-pressed={dim.val === score}
+                      onClick={() => dim.setVal(score)}
+                      className={`flex-1 py-1 rounded-tag text-xs font-mono border transition-colors ${
+                        dim.val === score
+                          ? 'bg-student text-surface border-student'
+                          : 'bg-surface text-muted border-line hover:text-ink'
+                      }`}
+                    >
+                      {score}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="flex flex-col gap-2">

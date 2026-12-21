@@ -24,8 +24,16 @@
   - Refactored `/grievances/{id}/related` (`backend/app/api/ai.py`) with a shared `_build_related_item` helper enforcing `<0.85` as `RELATED`, `>=0.85` + context gates (category, location, 48h window, active status) as `POTENTIAL_DUPLICATE`/`DUPLICATE`, and filtering out prior `REJECTED` human decisions.
   - Added officer/admin cluster review endpoint `PATCH /api/v1/admin/institutional-issues/{issue_id}/review` (`backend/app/api/admin.py`) and UI controls in `InstitutionalIssues.tsx` (`Run cluster discovery`, `Mark reviewed`), preserving every individual `GRV-...` tracking code.
   - Verified with `test_phase05_06_duplicates.py`, `test_phase07_08_routing_clustering.py`, `test_ai_resilience.py` (`10 passed`), and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
-- [ ] **Phase 6 — Reproducible Research Experiments (A–E)**
-- [ ] **Phase 7 — Real-Time Triage Interface**
-- [ ] **Phase 8 — PostgreSQL and pgvector Verification**
+- [x] **Phase 6 — Reproducible Research Experiments (A–E)**
+  - Created `research/` suite (`datasets/`, `scripts/`, `load/locustfile.py`, `results/`, `README.md`).
+  - Executed Experiment A (50 EN/Hinglish msgs, `--live-llm`), Experiment B (5 EN/Hinglish water pairs, `--live-llm`), Experiment C (vector scan vs NumPy/partitioned scan, API/DB concurrency, warm Ollama `llama3`/`bge-m3`), Experiment D (loopback HTTP load test `C=10/25/50` + `locustfile.py`), and Experiment E (5-point survey schema `20261222_03`, `RateExperience.tsx`, `/analytics/dashboard` `survey_summary`, `response_count: 0` unsimulated).
+  - Verified with `test_phase06_survey_and_research.py` + `test_grievances.py` (`4 passed`).
+- [x] **Phase 7 — Real-Time Triage Interface**
+  - Added rate-limited, validated `POST /api/v1/grievances/triage-preview` (`backend/app/api/grievances.py`) supporting deterministic preliminary suggestions (`use_ai=false`) and optional live Ollama preview (`use_ai=true`) with rule fallback.
+  - Replaced misleading client-side AI preview in `SubmitGrievance.tsx` and `AIInsightCard.tsx` with debounced `AbortController`-cancellable backend suggestions clearly labeled `Preliminary rule-based suggestion` + optional `Run Ollama AI preview` button.
+  - Verified with `test_phase07_triage_preview.py` (`1 passed` + `test_phase06` = `3 passed`) and frontend `lint` / `typecheck` / `build` / `vitest`.
+- [x] **Phase 8 — PostgreSQL and pgvector Verification**
+  - Added `20261222_04_pgvector_hnsw_index` Alembic migration creating `ix_grievance_embeddings_hnsw_cosine` (`vector_cosine_ops`, `m=16`, `ef_construction=64`) on PostgreSQL while remaining a no-op on SQLite.
+  - Extended `test_postgres_pgvector_integration_optional` to check extension + HNSW index; verified local Windows environment lacks `psql`/Docker/`TEST_POSTGRES_URL` -> explicitly marked **BLOCKED (1 skipped)** without fabricating PG results.
 - [ ] **Phase 9 — Full Testing & Quality Assurance**
 - [ ] **Phase 10 — Final Documentation**

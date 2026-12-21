@@ -1,0 +1,53 @@
+{
+  "experiment": "Experiment D \u2014 Simulated Local Loopback Load Test",
+  "generated_at": "2026-12-21T23:44:09.644575+00:00",
+  "test_scope_disclaimer": "SIMULATED LOCAL LOOPBACK BENCHMARK (127.0.0.1 against isolated SQLite WAL with RATE_LIMIT_ENABLED=false and external Ollama bypassed). Does NOT represent physical multi-hop campus Wi-Fi network testing.",
+  "locust_spec": "research\\load\\locustfile.py",
+  "concurrency_tiers": [
+    {
+      "concurrent_users": 10,
+      "requests_per_user": 4,
+      "total_requests": 40,
+      "wall_seconds": 1.335,
+      "throughput_rps": 29.97,
+      "error_count": 0,
+      "error_rate_percent": 0.0,
+      "latency": {
+        "count": 40,
+        "median_ms": 175.26,
+        "p95_ms": 691.45,
+        "max_ms": 1134.64
+      }
+    },
+    {
+      "concurrent_users": 25,
+      "requests_per_user": 4,
+      "total_requests": 100,
+      "wall_seconds": 40.655,
+      "throughput_rps": 2.46,
+      "error_count": 25,
+      "error_rate_percent": 25.0,
+      "latency": {
+        "count": 100,
+        "median_ms": 2913.87,
+        "p95_ms": 30031.48,
+        "max_ms": 30047.77
+      }
+    },
+    {
+      "concurrent_users": 50,
+      "requests_per_user": 4,
+      "total_requests": 200,
+      "wall_seconds": 121.117,
+      "throughput_rps": 1.65,
+      "error_count": 200,
+      "error_rate_percent": 100.0,
+      "latency": {
+        "count": 200,
+        "median_ms": 30209.72,
+        "p95_ms": 30446.49,
+        "max_ms": 30466.55
+      }
+    }
+  ]
+}

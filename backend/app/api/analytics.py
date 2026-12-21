@@ -291,16 +291,35 @@ def get_dashboard_analytics(
         else None
     )
 
-    # CSAT from Feedback
+    # CSAT & 5-point Survey dimensions from Feedback
+    def _mean_opt(vals: List[int]) -> Optional[float]:
+        return round(sum(vals) / len(vals), 2) if vals else None
+
     csat_ratings = []
+    ease_vals: List[int] = []
+    access_vals: List[int] = []
+    resp_vals: List[int] = []
+    survey_response_count = 0
     if grievance_ids:
         feedbacks = db.query(models.Feedback).filter(models.Feedback.grievance_id.in_(grievance_ids)).all()
+        survey_response_count = len(feedbacks)
         csat_ratings = [float(f.satisfaction_rating) for f in feedbacks if f.satisfaction_rating is not None]
+        ease_vals = [int(f.ease_of_use) for f in feedbacks if getattr(f, "ease_of_use", None) is not None]
+        access_vals = [int(f.accessibility_rating) for f in feedbacks if getattr(f, "accessibility_rating", None) is not None]
+        resp_vals = [int(f.response_time_rating) for f in feedbacks if getattr(f, "response_time_rating", None) is not None]
     csat_mean: Optional[float] = (
         round(sum(csat_ratings) / len(csat_ratings), 2)
         if csat_ratings
         else None
     )
+    survey_summary = {
+        "response_count": survey_response_count,
+        "overall_satisfaction_mean": csat_mean,
+        "ease_of_use_mean": _mean_opt(ease_vals),
+        "accessibility_mean": _mean_opt(access_vals),
+        "perceived_response_time_mean": _mean_opt(resp_vals),
+        "is_simulated": False,
+    }
 
     recent_grievances = sorted(
         grievances,
@@ -348,6 +367,7 @@ def get_dashboard_analytics(
         "notification_attempted_count": notif_attempted,
         "csat_mean": csat_mean,
         "csat_count": len(csat_ratings),
+        "survey_summary": survey_summary,
         "recent_activity": recent,
         "time_window": {
             "period": period or "all",

@@ -161,4 +161,9 @@ def test_postgres_pgvector_integration_optional():
     with engine.connect() as conn:
         res = conn.exec_driver_sql("SELECT extname FROM pg_extension WHERE extname = 'vector';").fetchone()
         assert res is not None, "pgvector extension must be installed on PostgreSQL test DB"
+        idx = conn.exec_driver_sql(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'grievance_embeddings' "
+            "AND indexname = 'ix_grievance_embeddings_hnsw_cosine';"
+        ).fetchone()
+        assert idx is not None, "HNSW cosine vector index must exist on grievance_embeddings"
     engine.dispose()

@@ -1,0 +1,206 @@
+{
+  "dataset_version": "multilingual-priority-25-pairs-v1.0",
+  "provenance": "Synthetic academic evaluation dataset created for GrievAI Experiment A (25 EN-Hinglish equivalent pairs = 50 messages).",
+  "pairs": [
+    {
+      "pair_id": "MP-01",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "en": "Seniors are doing ragging and harassing freshers near Hostel Block A gate at night.",
+      "hinglish": "Raat ko Hostel Block A gate ke paas seniors freshers ke saath ragging aur chedkhani kar rahe hain."
+    },
+    {
+      "pair_id": "MP-02",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "en": "Strong gas leak smell near burner valves in Chemistry Lab 2, unsafe to enter.",
+      "hinglish": "Chemistry Lab 2 ke burner valves ke paas tez gas ki smell aa rahi hai, andar jana asurakshit hai."
+    },
+    {
+      "pair_id": "MP-03",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "en": "Exposed live electrical wire gave electric shock near Academic Block 3 staircase.",
+      "hinglish": "Academic Block 3 ki seedhiyon ke paas khula nanga tar hai jisse bijli ka jhatka lag gaya."
+    },
+    {
+      "pair_id": "MP-04",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "en": "I received physical violence threat and stalking messages outside the library dark zone.",
+      "hinglish": "Library ke dark zone ke bahar mujhe marpit ki dhamki aur peecha karne ke sandesh mile hain."
+    },
+    {
+      "pair_id": "MP-05",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "safety_flag": true,
+      "en": "Short circuit and fire outbreak sparks coming from the hostel corridor distribution box.",
+      "hinglish": "Hostel corridor ke distribution box se short circuit aur aag lagne ki chingari nikal rahi hai."
+    },
+    {
+      "pair_id": "MP-06",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "No water supply in Hostel Block B since 5 AM, washrooms and drinking coolers are dry.",
+      "hinglish": "Hostel Block B mein subah 5 baje se paani nahi aa raha, washroom aur drinking cooler sookhe pade hain."
+    },
+    {
+      "pair_id": "MP-07",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Contaminated dirty water coming in Hostel Block C drinking dispensers.",
+      "hinglish": "Hostel Block C ke drinking dispenser mein ganda paani aa raha hai."
+    },
+    {
+      "pair_id": "MP-08",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Students suffered food poisoning after eating stale mess dinner yesterday.",
+      "hinglish": "Kal mess ka khana khane ke baad kai chhatra bimar pad gaye, food poisoning hui hai."
+    },
+    {
+      "pair_id": "MP-09",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Complete power outage and blackout in Boys Hostel Block D since last night.",
+      "hinglish": "Kal raat se Boys Hostel Block D mein poori bijli band hai, blackout ki sthiti hai."
+    },
+    {
+      "pair_id": "MP-10",
+      "reference_category": "IT & Digital Services",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Campus WiFi outage and LAN down across the library during submission deadline.",
+      "hinglish": "Submission deadline ke waqt poori library mein wifi nahi chal raha aur net band hai."
+    },
+    {
+      "pair_id": "MP-11",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "My end-semester exam timetable clash puts two core papers at the same time.",
+      "hinglish": "Meri pariksha timetable mein do mukhya exam ek hi samay par clash ho rahe hain."
+    },
+    {
+      "pair_id": "MP-12",
+      "reference_category": "Academic Affairs",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Admit card portal shows an ERP bug and blocks download before tomorrow's exam.",
+      "hinglish": "Kal ke exam se pehle admit card nahi nikal raha, ERP portal mein error aa raha hai."
+    },
+    {
+      "pair_id": "MP-13",
+      "reference_category": "Finance & Accounts",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Wrong fee penalty charged despite on-time tuition payment before registration deadline.",
+      "hinglish": "Samay par fees bharne ke baad bhi registration deadline par galat fee fine lag gaya hai."
+    },
+    {
+      "pair_id": "MP-14",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "safety_flag": false,
+      "en": "Severe sewage overflow in Hostel Block A ground floor washrooms causing health hazard.",
+      "hinglish": "Hostel Block A ke ground floor washroom mein sewer bhar gaya hai aur ganda pani bahar aa raha hai."
+    },
+    {
+      "pair_id": "MP-15",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "The ceiling fan in Room 204 is making a loud squeaking noise.",
+      "hinglish": "Room 204 ka ceiling fan kharab hai aur bahut awaaz kar raha hai."
+    },
+    {
+      "pair_id": "MP-16",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "Bathroom tap is leaking water continuously in Hostel Block B room 112.",
+      "hinglish": "Hostel Block B room 112 ke washroom mein nal tapak raha hai."
+    },
+    {
+      "pair_id": "MP-17",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "AC not working properly inside Computer Lab 3 during afternoon classes.",
+      "hinglish": "Dopahar ki class mein Computer Lab 3 ka AC thanda nahi kar raha hai."
+    },
+    {
+      "pair_id": "MP-18",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "Classroom 105 has a broken window latch and two broken student chairs.",
+      "hinglish": "Classroom 105 mein khidki tut gayi hai aur do kursi tuti hui hain."
+    },
+    {
+      "pair_id": "MP-19",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "Corridor garbage bin has not been emptied and room cleaning was skipped today.",
+      "hinglish": "Corridor mein kachra jama hai aur aaj safai nahi hui hai."
+    },
+    {
+      "pair_id": "MP-20",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "Hostel room door lock is jammed and needs repair.",
+      "hinglish": "Hostel room ka tala kharab ho gaya hai aur theek karwana hai."
+    },
+    {
+      "pair_id": "MP-21",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "MEDIUM",
+      "safety_flag": false,
+      "en": "Classroom 202 projector flickers frequently during morning lectures.",
+      "hinglish": "Subah ke lecture mein Classroom 202 ka projector baar baar band chalu hota hai."
+    },
+    {
+      "pair_id": "MP-22",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "en": "Minor wall paint peel near the cafeteria exit corridor.",
+      "hinglish": "Cafeteria ke bahar deewar par halka paint ukhda hua hai, mamuli kaam hai."
+    },
+    {
+      "pair_id": "MP-23",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "en": "Small suggestion to add an extra notice board pin tray in the common room.",
+      "hinglish": "Common room mein notice board ke paas chhota sujhav hai ki ek extra tray lagaya jaye."
+    },
+    {
+      "pair_id": "MP-24",
+      "reference_category": "Estate & Campus Facilities",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "en": "Minor request for fresh bench polish and faded signboard repainting near garden.",
+      "hinglish": "Garden ke paas bench polish aur mamuli signboard paint ke liye chota sujhav hai."
+    },
+    {
+      "pair_id": "MP-25",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "LOW",
+      "safety_flag": false,
+      "en": "Minor cosmetic request for replacing a faded window curtain in reading hall.",
+      "hinglish": "Reading hall mein purana parda badalne ka ek mamuli sujhav hai."
+    }
+  ]
+}

@@ -61,6 +61,7 @@ export interface AIAnalysisResult {
   analyzedAt: string;
   provider?: string;
   modelName?: string;
+  previewMode?: 'rule_based_preliminary' | 'local_offline_rule' | 'ollama_live' | 'rule_fallback' | 'post_submission_ai';
   fallback?: boolean;
   fallbackReason?: string | null;
   aiStatus?: string;

@@ -1,4 +1,4 @@
-import { Grievance, GrievanceStatus, PriorityLevel, FeedbackRating, UserRole } from '../types';
+import { AIAnalysisResult, Grievance, GrievanceStatus, PriorityLevel, FeedbackRating, UserRole } from '../types';
 import { storage } from './storage';
 import { INITIAL_GRIEVANCES, INITIAL_SLA_POLICIES } from './mockData';
 import { AIEngine } from './aiEngine';
@@ -192,6 +192,58 @@ export class GrievanceService {
     };
   }
 
+  public static async previewTriageAsync(
+    payload: {
+      title?: string;
+      description: string;
+      location?: string;
+      category_id?: string;
+      use_ai?: boolean;
+    },
+    signal?: AbortSignal
+  ): Promise<AIAnalysisResult> {
+    try {
+      const res = await api.post('/grievances/triage-preview', payload, { signal });
+      const d = res.data;
+      return {
+        summary: d.issue_summary || payload.description.slice(0, 140),
+        category: d.category || 'Pending AI Classification',
+        subcategory: d.subcategory || '',
+        confidenceScore: typeof d.confidence === 'number' ? Math.round(d.confidence * 100) : 0,
+        priority: (d.priority || 'MEDIUM') as PriorityLevel,
+        priorityReason: (d.priority_reasons && d.priority_reasons[0]) || 'Preliminary MCDM rule applied.',
+        urgencyScore: d.priority === 'CRITICAL' ? 10 : d.priority === 'HIGH' ? 8 : d.priority === 'LOW' ? 2 : 5,
+        sentiment: d.safety_signal ? 'Very Negative' : 'Neutral',
+        recommendedDepartment: d.recommended_department || 'Department Triage',
+        routingReason: d.routing_reason || '',
+        extractedEntities: payload.location ? [{ label: 'Location', value: payload.location, category: 'location' }] : [],
+        similarGrievances: [],
+        severitySignals: d.safety_signal ? ['Safety hazard detected'] : [],
+        suggestedAction: d.is_real_ai ? 'Live AI preview generated.' : 'Preliminary rule-based suggestion.',
+        analyzedAt: new Date().toISOString(),
+        provider: d.provider,
+        modelName: d.model_name || undefined,
+        previewMode: d.mode,
+        fallback: Boolean(d.fallback),
+        fallbackReason: d.fallback_reason || null,
+        priorityReasons: d.priority_reasons || [],
+        scoringBreakdown: d.scoring_breakdown || null,
+      };
+    } catch (err: any) {
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+        throw err;
+      }
+      const localRule = AIEngine.analyze(payload.description, payload.location);
+      return {
+        ...localRule,
+        confidenceScore: 0,
+        provider: 'local_offline_rules',
+        previewMode: 'local_offline_rule',
+        routingReason: 'Offline keyword preview only (server unavailable; not Ollama AI inference).',
+      };
+    }
+  }
+
   /**
    * Create grievance via live FastAPI backend.
    */
@@ -365,11 +417,19 @@ export class GrievanceService {
     id: string,
     rating: number,
     feedbackText?: string,
-    tags?: string[]
+    tags?: string[],
+    dimensions?: {
+      easeOfUse?: number;
+      accessibilityRating?: number;
+      responseTimeRating?: number;
+    }
   ): Promise<boolean> {
     try {
       await api.post(`/grievances/${id}/feedback`, {
         rating,
+        ease_of_use: dimensions?.easeOfUse,
+        accessibility_rating: dimensions?.accessibilityRating,
+        response_time_rating: dimensions?.responseTimeRating,
         feedback_text: feedbackText || '',
         tags,
       });

@@ -409,6 +409,9 @@ class Feedback(Base):
     grievance_id = Column(UUID_TYPE, ForeignKey('grievances.id', ondelete='CASCADE'), unique=True, nullable=False)
     student_id = Column(UUID_TYPE, ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
     satisfaction_rating = Column(SmallInteger, CheckConstraint('satisfaction_rating >= 1 AND satisfaction_rating <= 5'), nullable=False)
+    ease_of_use = Column(SmallInteger, CheckConstraint('ease_of_use IS NULL OR (ease_of_use >= 1 AND ease_of_use <= 5)'), nullable=True)
+    accessibility_rating = Column(SmallInteger, CheckConstraint('accessibility_rating IS NULL OR (accessibility_rating >= 1 AND accessibility_rating <= 5)'), nullable=True)
+    response_time_rating = Column(SmallInteger, CheckConstraint('response_time_rating IS NULL OR (response_time_rating >= 1 AND response_time_rating <= 5)'), nullable=True)
     comment = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 

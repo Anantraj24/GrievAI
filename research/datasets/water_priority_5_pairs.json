@@ -1,0 +1,46 @@
+{
+  "dataset_version": "water-priority-5-pairs-v1.0",
+  "provenance": "Synthetic academic evaluation dataset for GrievAI Experiment B (5 EN-Hinglish water pairs across severity levels).",
+  "pairs": [
+    {
+      "pair_id": "WP-01",
+      "severity_tier": "minor_leak",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "en": "A bathroom tap is leaking slowly in Hostel Block A, Room 204.",
+      "hinglish": "Hostel Block A Room 204 ke washroom mein ek nal tapak raha hai."
+    },
+    {
+      "pair_id": "WP-02",
+      "severity_tier": "appliance_fault",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "MEDIUM",
+      "en": "The corridor water cooler is malfunctioning and not cooling water properly.",
+      "hinglish": "Corridor ka cooler kharab hai aur paani thanda nahi ho raha."
+    },
+    {
+      "pair_id": "WP-03",
+      "severity_tier": "complete_outage",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "en": "Complete water outage in Hostel Block B since morning; no water in taps or toilets.",
+      "hinglish": "Hostel Block B mein subah se bilkul paani nahi aa raha, saare nal aur toilet sookhe hain."
+    },
+    {
+      "pair_id": "WP-04",
+      "severity_tier": "contaminated_supply",
+      "reference_category": "Hostel & Residence",
+      "reference_priority": "HIGH",
+      "en": "Contaminated muddy drinking water is coming from the Hostel Block C taps.",
+      "hinglish": "Hostel Block C ke nalon se ganda paani aur badbu aa rahi hai."
+    },
+    {
+      "pair_id": "WP-05",
+      "severity_tier": "electrical_hazard_burst",
+      "reference_category": "Campus Safety & Harassment",
+      "reference_priority": "CRITICAL",
+      "en": "Main water pipe burst flooding the electrical switch panel, causing electric shock danger.",
+      "hinglish": "Mukhya water pipe phatne se bijli panel mein paani bhar gaya aur current lagne ka khatra hai."
+    }
+  ]
+}

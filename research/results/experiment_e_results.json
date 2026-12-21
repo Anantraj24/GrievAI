@@ -1,0 +1,14 @@
+{
+  "experiment": "Experiment E \u2014 User Satisfaction Survey Summary",
+  "generated_at": "2026-12-21T23:37:06.784313+00:00",
+  "data_source": "Live database table `feedback` (unsimulated)",
+  "response_count": 0,
+  "dimensions_5_point_scale": {
+    "ease_of_use_mean": null,
+    "accessibility_mean": null,
+    "perceived_response_time_mean": null,
+    "overall_satisfaction_mean": null
+  },
+  "status": "NO_HUMAN_RESPONSES_COLLECTED_YET",
+  "note": "Zero human participant survey responses exist in the local database; all averages are null until students submit real evaluations via /student/rate/:id."
+}

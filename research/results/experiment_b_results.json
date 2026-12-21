@@ -1,0 +1,226 @@
+{
+  "experiment": "Experiment B \u2014 Category-Based Water Priority Evaluation",
+  "dataset_version": "water-priority-5-pairs-v1.0",
+  "pair_count": 5,
+  "message_count": 10,
+  "generated_at": "2026-12-21T23:44:50.848001+00:00",
+  "accuracy_counts_out_of_10": {
+    "without_category": 9,
+    "with_hostel_category": 9,
+    "ai_contextual": 3
+  },
+  "leaking_tap_vs_outage_check": {
+    "en": {
+      "tap_hostel": "HIGH",
+      "outage_hostel": "HIGH",
+      "distinguished": false
+    },
+    "hinglish": {
+      "tap_hostel": "MEDIUM",
+      "outage_hostel": "HIGH",
+      "distinguished": true
+    }
+  },
+  "records": [
+    {
+      "pair_id": "WP-01",
+      "severity_tier": "minor_leak",
+      "lang": "en",
+      "reference_priority": "MEDIUM",
+      "without_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.385
+      },
+      "with_hostel_category": {
+        "priority": "HIGH",
+        "p_prime": 0.6025
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "LOW",
+        "p_prime": 0.19,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-01",
+      "severity_tier": "minor_leak",
+      "lang": "hinglish",
+      "reference_priority": "MEDIUM",
+      "without_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.373
+      },
+      "with_hostel_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.4175
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "LOW",
+        "p_prime": 0.345,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-02",
+      "severity_tier": "appliance_fault",
+      "lang": "en",
+      "reference_priority": "MEDIUM",
+      "without_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.373
+      },
+      "with_hostel_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.4175
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "LOW",
+        "p_prime": 0.345,
+        "predicted_category": "Estate & Campus Facilities"
+      }
+    },
+    {
+      "pair_id": "WP-02",
+      "severity_tier": "appliance_fault",
+      "lang": "hinglish",
+      "reference_priority": "MEDIUM",
+      "without_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.373
+      },
+      "with_hostel_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.4175
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "LOW",
+        "p_prime": 0.345,
+        "predicted_category": "Estate & Campus Facilities"
+      }
+    },
+    {
+      "pair_id": "WP-03",
+      "severity_tier": "complete_outage",
+      "lang": "en",
+      "reference_priority": "HIGH",
+      "without_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "with_hostel_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "MEDIUM",
+        "p_prime": 0.53,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-03",
+      "severity_tier": "complete_outage",
+      "lang": "hinglish",
+      "reference_priority": "HIGH",
+      "without_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "with_hostel_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "HIGH",
+        "p_prime": 0.625,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-04",
+      "severity_tier": "contaminated_supply",
+      "lang": "en",
+      "reference_priority": "HIGH",
+      "without_category": {
+        "priority": "MEDIUM",
+        "p_prime": 0.385
+      },
+      "with_hostel_category": {
+        "priority": "HIGH",
+        "p_prime": 0.6025
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "MEDIUM",
+        "p_prime": 0.465,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-04",
+      "severity_tier": "contaminated_supply",
+      "lang": "hinglish",
+      "reference_priority": "HIGH",
+      "without_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "with_hostel_category": {
+        "priority": "HIGH",
+        "p_prime": 0.62
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "MEDIUM",
+        "p_prime": 0.365,
+        "predicted_category": "Hostel & Residence"
+      }
+    },
+    {
+      "pair_id": "WP-05",
+      "severity_tier": "electrical_hazard_burst",
+      "lang": "en",
+      "reference_priority": "CRITICAL",
+      "without_category": {
+        "priority": "CRITICAL",
+        "p_prime": 1.0
+      },
+      "with_hostel_category": {
+        "priority": "CRITICAL",
+        "p_prime": 1.0
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "CRITICAL",
+        "p_prime": 1.0,
+        "predicted_category": "Estate & Campus Facilities"
+      }
+    },
+    {
+      "pair_id": "WP-05",
+      "severity_tier": "electrical_hazard_burst",
+      "lang": "hinglish",
+      "reference_priority": "CRITICAL",
+      "without_category": {
+        "priority": "CRITICAL",
+        "p_prime": 1.0
+      },
+      "with_hostel_category": {
+        "priority": "CRITICAL",
+        "p_prime": 1.0
+      },
+      "ai_contextual": {
+        "status": "COMPLETED",
+        "priority": "CRITICAL",
+        "p_prime": 1.0,
+        "predicted_category": "Estate & Campus Facilities"
+      }
+    }
+  ]
+}
