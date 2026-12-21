@@ -425,6 +425,10 @@ class AuditLog(Base):
     entity_type = Column(Text, nullable=False)
     entity_id = Column(UUID_TYPE, nullable=False)
     metadata_json = Column(JSON_TYPE, nullable=True)
+    chain_seq = Column(Integer, unique=True, nullable=True, index=True)
+    prev_hash = Column(Text, nullable=True)
+    entry_hash = Column(Text, nullable=True, index=True)
+    hmac_tag = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
     __table_args__ = (

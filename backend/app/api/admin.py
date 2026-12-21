@@ -275,7 +275,7 @@ def update_sla_rule(
     current_user: User = Depends(deps.get_current_active_user),
 ) -> Any:
     """Update or create SLA response + resolution targets for a given priority level."""
-    from app.models import AuditLog
+    from app.services.audit_service import record_audit_log
     from app.rules.sla import get_response_hours
 
     norm_p = priority.upper().strip()
@@ -305,19 +305,18 @@ def update_sla_rule(
             rule.auto_escalate_on_breach = rule_in.auto_escalate_on_breach
 
     db.flush()
-    db.add(
-        AuditLog(
-            actor_id=current_user.id,
-            action="SLA_RULE_UPDATED",
-            entity_type="sla_rule",
-            entity_id=rule.id,
-            metadata_json={
-                "priority": norm_p,
-                "first_response_hours": rule.first_response_hours,
-                "resolution_hours": rule.hours,
-                "auto_escalate_on_breach": rule.auto_escalate_on_breach,
-            },
-        )
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="SLA_RULE_UPDATED",
+        entity_type="sla_rule",
+        entity_id=rule.id,
+        metadata_json={
+            "priority": norm_p,
+            "first_response_hours": rule.first_response_hours,
+            "resolution_hours": rule.hours,
+            "auto_escalate_on_breach": rule.auto_escalate_on_breach,
+        },
     )
     db.commit()
     db.refresh(rule)
@@ -458,20 +457,27 @@ def update_routing_confidence_setting(
         setting.updated_by = current_user.id
         setting.updated_at = datetime.now(timezone.utc)
 
-    db.add(
-        AuditLog(
-            actor_id=current_user.id,
-            action="ROUTING_CONFIDENCE_UPDATED",
-            entity_type="system_setting",
-            entity_id=current_user.id,
-            metadata_json={"old_threshold": old_val, "new_threshold": round(threshold, 4)},
-        )
+    from app.services.audit_service import record_audit_log
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="ROUTING_CONFIDENCE_UPDATED",
+        entity_type="system_setting",
+        entity_id=current_user.id,
+        metadata_json={"old_threshold": old_val, "new_threshold": round(threshold, 4)},
     )
     db.commit()
     return {
         "confidence_threshold": round(threshold, 4),
         "threshold_percent": round(threshold * 100, 2),
     }
+
+
+@router.get("/audit-logs/verify")
+def verify_audit_log_integrity(db: Session = Depends(deps.get_db)) -> Any:
+    """Verify SHA-256 hash chain and HMAC integrity across all stored audit entries."""
+    from app.services.audit_service import verify_audit_chain
+    return verify_audit_chain(db)
 
 
 @router.get("/audit-logs")
@@ -518,6 +524,9 @@ def list_audit_logs(
             "action": row.action,
             "entity_type": row.entity_type,
             "entity_id": str(row.entity_id),
+            "chain_seq": row.chain_seq,
+            "entry_hash": row.entry_hash,
+            "prev_hash": row.prev_hash,
             "metadata": row.metadata_json or {},
         })
 

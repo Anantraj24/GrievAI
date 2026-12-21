@@ -5,7 +5,12 @@
   - Exposed `/api/v1/grievances/sla-policy` and updated `seed.py`, `conftest.py`, `mockData.ts`, `StudentDashboard.tsx`, and `AdminSLA.tsx` to remove conflicting `96h` / `48-72h` deadlines and distinguish resolution deadlines vs proposed response targets.
   - Integrated MCDM scoring (`evaluate_deterministic_mcdm` -> `score_priority`: `P = 0.30S + 0.25U + 0.20I + 0.25R` with `R* >= 0.90` critical override) into initial grievance intake and offline fallback while preserving high-impact/low-confidence officer review.
   - Migrated local DB (`20261222_01_align_low_sla_120h`) and verified with `pytest` (`31 passed` targeted Phase 1 suite) and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
-- [ ] **Phase 2 — Tamper-Evident Audit Logging**
+- [x] **Phase 2 — Tamper-Evident Audit Logging**
+  - Added SHA-256 hash chaining + HMAC-SHA256 integrity authentication (`backend/app/services/audit_service.py`), using external `AUDIT_HMAC_KEY` env support (`backend/.env.example`, `backend/app/core/config.py`).
+  - Extended `AuditLog` (`chain_seq`, `prev_hash`, `entry_hash`, `hmac_tag`) and routed all 8 audit write sites through `record_audit_log(...)` with cross-thread locking + PostgreSQL advisory transaction lock.
+  - Added `20261222_02_tamper_evident_audit_chain` Alembic migration backfilling historical rows cleanly (`grievai_offline.db` verified `valid: true`, 2 entries).
+  - Exposed `GET /api/v1/admin/audit-logs/verify` and updated `AdminAuditLogs.tsx` with integrity verification UI and explicit threat model disclosure.
+  - Verified with `test_phase02_audit_integrity.py` + `test_phase11_12_audit_analytics.py` (`6 passed`) and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
 - [ ] **Phase 3 — Administrative Analytics**
 - [ ] **Phase 4 — Multilingual AI and Priority Improvements**
 - [ ] **Phase 5 — Duplicate Detection and Complaint Clustering**

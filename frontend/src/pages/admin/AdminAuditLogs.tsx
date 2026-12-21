@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useId } from 'react';
-import { Download, Search } from 'lucide-react';
+import { Download, Search, ShieldCheck, AlertTriangle } from 'lucide-react';
 import AdminLayout from '../../components/AdminLayout';
-import { AuditService } from '../../services/auditService';
+import { AuditIntegrityReport, AuditService } from '../../services/auditService';
 import { AuditLogEntry } from '../../types';
 import { storage } from '../../services/storage';
 import { Button } from '../../components/ui/Button';
@@ -20,18 +20,41 @@ export const AdminAuditLogs: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [refreshTick, setRefreshTick] = useState(0);
+  const [integrityReport, setIntegrityReport] = useState<AuditIntegrityReport | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
+  const runIntegrityCheck = async () => {
+    setVerifying(true);
+    try {
+      const report = await AuditService.verifyIntegrityAsync();
+      setIntegrityReport(report);
+      if (report.valid) {
+        toast.success(`Audit chain verified (${report.checked_count} entries intact).`);
+      } else {
+        toast.error(`Tampering detected in ${report.issues.length} audit entry/entries.`);
+      }
+    } catch {
+      toast.error('Failed to verify audit chain integrity.');
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
-    AuditService.getAuditLogsAsync({
-      page: 1,
-      pageSize: 100,
-      actorRole: roleFilter,
-      search: searchQuery,
-    })
-      .then((page) => {
+    Promise.all([
+      AuditService.getAuditLogsAsync({
+        page: 1,
+        pageSize: 100,
+        actorRole: roleFilter,
+        search: searchQuery,
+      }),
+      AuditService.verifyIntegrityAsync().catch(() => null),
+    ])
+      .then(([page, report]) => {
         if (!cancelled) {
           setLogs(page.items);
+          setIntegrityReport(report);
           setErrorMsg(null);
         }
       })
@@ -101,15 +124,59 @@ export const AdminAuditLogs: React.FC = () => {
           <div>
             <h1>Institutional Audit Trail</h1>
             <p className="text-sm text-muted mt-1">
-              Timestamped event ledger of case status changes, escalations, and configuration updates.
+              Hash-chained and HMAC-authenticated audit ledger for grievance actions and admin edits.
             </p>
           </div>
 
-          <Button variant="secondary" size="sm" onClick={handleExportCSV}>
-            <Download className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
-            Export CSV
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={runIntegrityCheck} loading={verifying}>
+              <ShieldCheck className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Verify Chain Integrity
+            </Button>
+            <Button variant="secondary" size="sm" onClick={handleExportCSV}>
+              <Download className="w-4 h-4 inline mr-1.5" aria-hidden="true" />
+              Export CSV
+            </Button>
+          </div>
         </div>
+
+        {integrityReport && (
+          <div
+            className={`rounded-panel border p-4 text-xs flex flex-col gap-1.5 ${
+              integrityReport.valid
+                ? 'bg-status-success-bg border-status-success-border text-ink'
+                : 'bg-status-danger-bg border-status-danger-border text-status-danger'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-semibold inline-flex items-center gap-1.5">
+                {integrityReport.valid ? (
+                  <ShieldCheck className="w-4 h-4 text-status-success" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-status-danger" aria-hidden="true" />
+                )}
+                {integrityReport.valid
+                  ? `Integrity verified: ${integrityReport.valid_count} of ${integrityReport.checked_count} entries intact`
+                  : `Integrity alert: ${integrityReport.issues.length} tampered or broken chain link(s) detected`}
+              </span>
+              {integrityReport.tip_hash && (
+                <span className="font-mono text-[11px] text-muted">
+                  Tip #{integrityReport.tip_seq}: {integrityReport.tip_hash.slice(0, 16)}…
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-muted leading-relaxed">{integrityReport.threat_model}</p>
+            {!integrityReport.valid && integrityReport.issues.length > 0 && (
+              <ul className="list-disc pl-5 text-[11px] font-mono">
+                {integrityReport.issues.slice(0, 5).map((iss) => (
+                  <li key={iss.id}>
+                    Seq #{iss.chain_seq ?? '?'} ({iss.action}): {iss.reasons.join(', ')}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <div className="bg-surface border border-line rounded-panel p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="relative flex-1 max-w-md">

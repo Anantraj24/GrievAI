@@ -11,6 +11,23 @@ export interface AuditLogPage {
   pageSize: number;
 }
 
+export interface AuditIntegrityReport {
+  valid: boolean;
+  checked_count: number;
+  valid_count: number;
+  tip_seq: number | null;
+  tip_hash: string | null;
+  issues: Array<{
+    id: string;
+    chain_seq: number | null;
+    action: string;
+    reasons: string[];
+  }>;
+  verified_at: string;
+  chain_version: string;
+  threat_model: string;
+}
+
 export class AuditService {
   public static getAll(): AuditLogEntry[] {
     return storage.get<AuditLogEntry[]>(STORAGE_KEY, []);
@@ -40,6 +57,8 @@ export class AuditService {
       action: row.action || 'UNKNOWN',
       grievanceId: row.entity_type === 'grievance' ? String(row.entity_id) : undefined,
       details: row.metadata ? JSON.stringify(row.metadata) : '',
+      chainSeq: typeof row.chain_seq === 'number' ? row.chain_seq : undefined,
+      entryHash: row.entry_hash ? String(row.entry_hash) : undefined,
     }));
     return {
       items,
@@ -47,6 +66,11 @@ export class AuditService {
       page: Number(res.data?.page ?? 1),
       pageSize: Number(res.data?.page_size ?? 50),
     };
+  }
+
+  public static async verifyIntegrityAsync(): Promise<AuditIntegrityReport> {
+    const res = await api.get('/admin/audit-logs/verify');
+    return res.data;
   }
 
   public static log(entry: {

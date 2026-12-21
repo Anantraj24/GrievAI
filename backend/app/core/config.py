@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # JWT Secret — MUST be set via environment variable in production.
     # Never use this fallback in production; validated on startup.
     SECRET_KEY: str = DEFAULT_DEV_SECRET_KEY
+    AUDIT_HMAC_KEY: Optional[str] = None
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
     JWT_ISSUER: str = "grievai-api"
 

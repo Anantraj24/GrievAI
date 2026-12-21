@@ -200,14 +200,14 @@ def scan_sla_deadlines(db: Session, *, now: Optional[datetime] = None) -> Dict[s
                         trigger_reason=f"{clock_kind} SLA deadline breached for priority {g.priority}",
                     )
                 )
-                db.add(
-                    AuditLog(
-                        actor_id=system_actor_id,
-                        action="SLA_AUTO_ESCALATED",
-                        entity_type="grievance",
-                        entity_id=g.id,
-                        metadata_json={"clock_kind": clock_kind, "cycle": cycle, "policy_version": policy_version},
-                    )
+                from app.services.audit_service import record_audit_log
+                record_audit_log(
+                    db,
+                    actor_id=system_actor_id,
+                    action="SLA_AUTO_ESCALATED",
+                    entity_type="grievance",
+                    entity_id=g.id,
+                    metadata_json={"clock_kind": clock_kind, "cycle": cycle, "policy_version": policy_version},
                 )
                 escalations_triggered += 1
 

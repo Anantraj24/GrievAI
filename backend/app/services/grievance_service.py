@@ -85,8 +85,10 @@ def transition_grievance_status(
             message=f"Grievance {grievance.grievance_code} status updated to {new_norm}." + (f" ({reason})" if reason else ""),
         )
 
-    # 3. Create Audit Log
-    audit = AuditLog(
+    # 3. Create Tamper-Evident Audit Log
+    from app.services.audit_service import record_audit_log
+    record_audit_log(
+        db,
         actor_id=current_user.id,
         action="GRIEVANCE_STATUS_CHANGED",
         entity_type="grievance",
@@ -95,9 +97,8 @@ def transition_grievance_status(
             "old_status": old_status,
             "new_status": grievance.status,
             "reason": reason
-        }
+        },
     )
-    db.add(audit)
 
     db.commit()
     db.refresh(grievance)

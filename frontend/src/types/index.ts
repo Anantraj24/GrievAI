@@ -171,6 +171,8 @@ export interface AuditLogEntry {
   action: string;
   grievanceId?: string;
   details: string;
+  chainSeq?: number;
+  entryHash?: string;
   ipAddress?: string;
 }
 

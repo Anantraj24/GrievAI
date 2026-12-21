@@ -358,20 +358,20 @@ def submit_duplicate_review(
         existing_rel.confirmed_at = now
 
     db.flush()
-    db.add(
-        AuditLog(
-            actor_id=current_user.id,
-            action=f"DUPLICATE_REVIEW_{payload.decision}",
-            entity_type="grievance_relation",
-            entity_id=existing_rel.id,
-            metadata_json={
-                "grievance_id": str(id),
-                "target_id": str(payload.target_id),
-                "primary_grievance_id": str(chosen_primary) if chosen_primary else None,
-                "relation_type": final_rel_type,
-                "reason": payload.reason.strip(),
-            },
-        )
+    from app.services.audit_service import record_audit_log
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action=f"DUPLICATE_REVIEW_{payload.decision}",
+        entity_type="grievance_relation",
+        entity_id=existing_rel.id,
+        metadata_json={
+            "grievance_id": str(id),
+            "target_id": str(payload.target_id),
+            "primary_grievance_id": str(chosen_primary) if chosen_primary else None,
+            "relation_type": final_rel_type,
+            "reason": payload.reason.strip(),
+        },
     )
     db.commit()
     db.refresh(existing_rel)

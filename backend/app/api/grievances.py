@@ -271,8 +271,11 @@ def create_grievance(
         classification_confidence=0.0,
         status="PENDING",
     )
-    from app.models import AuditLog
-    audit = AuditLog(
+    from app.services.audit_service import record_audit_log
+    db.add(history)
+    db.add(pending_ai)
+    record_audit_log(
+        db,
         actor_id=current_user.id,
         action="GRIEVANCE_SUBMITTED",
         entity_type="grievance",
@@ -283,9 +286,6 @@ def create_grievance(
             "is_anonymous": grievance.is_anonymous,
         },
     )
-    db.add(history)
-    db.add(pending_ai)
-    db.add(audit)
     db.commit()
     db.refresh(grievance)
 
@@ -484,19 +484,18 @@ def assign_grievance(
         reason=assign_in.notes
     )
     db.add(assignment)
-    from app.models import AuditLog
-    db.add(
-        AuditLog(
-            actor_id=current_user.id,
-            action="GRIEVANCE_ASSIGNED",
-            entity_type="grievance",
-            entity_id=grievance.id,
-            metadata_json={
-                "assigned_to": str(assignee.id),
-                "department_id": str(final_dept_id) if final_dept_id else None,
-                "notes": assign_in.notes,
-            },
-        )
+    from app.services.audit_service import record_audit_log
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="GRIEVANCE_ASSIGNED",
+        entity_type="grievance",
+        entity_id=grievance.id,
+        metadata_json={
+            "assigned_to": str(assignee.id),
+            "department_id": str(final_dept_id) if final_dept_id else None,
+            "notes": assign_in.notes,
+        },
     )
     db.commit()
     db.refresh(grievance)
@@ -585,14 +584,14 @@ def apply_triage_correction(
     grievance.routing_decision = "HUMAN_OVERRIDDEN"
     grievance.routing_reason = payload.reason.strip()
 
-    db.add(
-        AuditLog(
-            actor_id=current_user.id,
-            action="GRIEVANCE_TRIAGE_CORRECTED",
-            entity_type="grievance",
-            entity_id=grievance.id,
-            metadata_json={"changes": changed_fields, "reason": payload.reason.strip()},
-        )
+    from app.services.audit_service import record_audit_log
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="GRIEVANCE_TRIAGE_CORRECTED",
+        entity_type="grievance",
+        entity_id=grievance.id,
+        metadata_json={"changes": changed_fields, "reason": payload.reason.strip()},
     )
     db.commit()
     db.refresh(grievance)
