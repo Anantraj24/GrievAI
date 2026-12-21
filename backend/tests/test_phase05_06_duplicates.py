@@ -192,3 +192,74 @@ def test_persistent_duplicate_review_and_auth(client, db_session):
         headers={"Authorization": f"Bearer {other_token}"},
     )
     assert denied.status_code == 403
+
+
+def test_threshold_bands_rejected_filter_and_cluster_review_preserve_tracking_ids(client, db_session):
+    from app.models import Category, InstitutionalIssue, InstitutionalIssueMember
+
+    student_headers = {"Authorization": f"Bearer {get_auth_token(client, 'student1@example.com')}"}
+    auth_headers = {"Authorization": f"Bearer {get_auth_token(client, 'authority1@example.com')}"}
+    admin_headers = {"Authorization": f"Bearer {get_auth_token(client, 'admin1@example.com')}"}
+
+    cat = db_session.query(Category).first()
+    base = SimpleNamespace(
+        category_id=cat.id,
+        location="Hostel Block C, Room 202",
+        incident_date=datetime(2026, 9, 10, 12, 0, tzinfo=timezone.utc),
+        created_at=datetime(2026, 9, 10, 12, 0, tzinfo=timezone.utc),
+        status="SUBMITTED",
+    )
+    # 0.75 <= sim < 0.85 -> RELATED only (even with matching context)
+    mid_sim = evaluate_duplicate_candidate(base, base, 0.849)
+    assert mid_sim.proposed_relation == "RELATED"
+    # >= 0.85 -> POTENTIAL_DUPLICATE
+    high_sim = evaluate_duplicate_candidate(base, base, 0.85)
+    assert high_sim.proposed_relation == "POTENTIAL_DUPLICATE"
+
+    # API /related hides REJECTED false positives and separates individual tracking IDs from cluster review
+    r1 = client.post(
+        "/api/v1/grievances",
+        json={"title": "WiFi issue", "description": "WiFi dead in Block C Room 1", "location": "Hostel Block C", "category_id": str(cat.id)},
+        headers=student_headers,
+    )
+    r2 = client.post(
+        "/api/v1/grievances",
+        json={"title": "WiFi drop", "description": "WiFi signal dead in Block C Room 1", "location": "Hostel Block C", "category_id": str(cat.id)},
+        headers=student_headers,
+    )
+    id_a, id_b = r1.json()["id"], r2.json()["id"]
+    code_a, code_b = r1.json()["grievance_code"], r2.json()["grievance_code"]
+    assert code_a != code_b
+
+    vec = [1.0] * 1024
+    db_session.add(GrievanceEmbedding(grievance_id=uuid.UUID(id_a), embedding=vec, embedding_model="bge-m3"))
+    db_session.add(GrievanceEmbedding(grievance_id=uuid.UUID(id_b), embedding=vec, embedding_model="bge-m3"))
+    db_session.commit()
+
+    # Reject duplicate link -> must no longer show up in /related
+    rej = client.post(
+        f"/api/v1/grievances/{id_a}/duplicate-review",
+        json={"target_id": id_b, "decision": "REJECTED", "relation_type": "UNRELATED", "reason": "False positive test"},
+        headers=auth_headers,
+    )
+    assert rej.status_code == 200
+    rel_list = client.get(f"/api/v1/grievances/{id_a}/related", headers=auth_headers).json()
+    assert all(item["id"] != id_b for item in rel_list)
+
+    # Cluster review endpoint preserves both individual tracking codes
+    issue = InstitutionalIssue(title="Block C Network", category_id=cat.id, related_grievance_count=2, distinct_reporters_count=1)
+    db_session.add(issue)
+    db_session.flush()
+    db_session.add(InstitutionalIssueMember(issue_id=issue.id, grievance_id=uuid.UUID(id_a)))
+    db_session.add(InstitutionalIssueMember(issue_id=issue.id, grievance_id=uuid.UUID(id_b)))
+    db_session.commit()
+
+    rev = client.patch(
+        f"/api/v1/admin/institutional-issues/{issue.id}/review",
+        json={"status": "MITIGATION_IN_PROGRESS", "notes": "Officer reviewed"},
+        headers=admin_headers,
+    )
+    assert rev.status_code == 200
+    assert rev.json()["is_reviewed"] is True
+    assert client.get(f"/api/v1/grievances/{id_a}", headers=student_headers).json()["grievance_code"] == code_a
+    assert client.get(f"/api/v1/grievances/{id_b}", headers=student_headers).json()["grievance_code"] == code_b

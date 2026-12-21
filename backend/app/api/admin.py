@@ -378,6 +378,48 @@ async def trigger_issue_discovery(
     return summary
 
 
+@router.patch("/institutional-issues/{issue_id}/review")
+def review_institutional_issue(
+    issue_id: uuid.UUID,
+    payload: dict,
+    db: Session = Depends(deps.get_db),
+    current_user: User = Depends(deps.get_current_active_user),
+) -> Any:
+    """Officer/admin review of an institutional cluster while keeping linked tracking IDs distinct."""
+    from app.services.audit_service import record_audit_log
+
+    issue = db.query(InstitutionalIssue).filter(InstitutionalIssue.id == issue_id).first()
+    if not issue:
+        raise HTTPException(status_code=404, detail="Institutional cluster not found.")
+
+    allowed_statuses = {"UNDER_INVESTIGATION", "MITIGATION_IN_PROGRESS", "RESOLVED", "DISMISSED"}
+    raw_status = str(payload.get("status") or "MITIGATION_IN_PROGRESS").upper().strip()
+    if raw_status not in allowed_statuses:
+        raise HTTPException(status_code=422, detail=f"Invalid cluster status. Allowed: {sorted(allowed_statuses)}")
+
+    issue.status = raw_status
+    issue.is_reviewed = True
+    issue.needs_review_flag = False
+    db.flush()
+    record_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="INSTITUTIONAL_ISSUE_REVIEWED",
+        entity_type="institutional_issue",
+        entity_id=issue.id,
+        metadata_json={"status": raw_status, "notes": str(payload.get("notes") or "")[:300]},
+    )
+    db.commit()
+    db.refresh(issue)
+    return {
+        "id": str(issue.id),
+        "status": issue.status,
+        "is_reviewed": issue.is_reviewed,
+        "needs_review_flag": issue.needs_review_flag,
+        "related_grievance_count": issue.related_grievance_count,
+    }
+
+
 @router.get("/worker-runs")
 def list_worker_runs(
     limit: int = 20,

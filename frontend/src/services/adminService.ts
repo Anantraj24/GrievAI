@@ -268,6 +268,8 @@ export class AdminService {
             detectedAt: item.first_reported_at || new Date().toISOString(),
             lastUpdated: item.last_reported_at || new Date().toISOString(),
             recommendedMitigation: 'Deploy facilities team for inspection and corrective repair.',
+            isReviewed: Boolean(item.is_reviewed),
+            needsReviewFlag: Boolean(item.needs_review_flag),
           };
         });
         storage.set('grievai_institutional_issues', liveIssues);
@@ -277,6 +279,29 @@ export class AdminService {
       console.warn('Could not load institutional issues from backend:', err);
     }
     return this.getInstitutionalIssues();
+  }
+
+  public static async discoverInstitutionalIssuesAsync(): Promise<{
+    scanned_count: number;
+    clusters_found: number;
+    created: number;
+    updated: number;
+  }> {
+    const res = await api.post('/admin/institutional-issues/discover');
+    return res.data;
+  }
+
+  public static async reviewInstitutionalIssueAsync(
+    issueId: string,
+    status: 'UNDER_INVESTIGATION' | 'MITIGATION_IN_PROGRESS' | 'RESOLVED' | 'DISMISSED',
+    notes?: string
+  ): Promise<boolean> {
+    try {
+      await api.patch(`/admin/institutional-issues/${issueId}/review`, { status, notes });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // -------------------------------------------------------------------------

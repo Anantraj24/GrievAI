@@ -192,6 +192,8 @@ export interface InstitutionalIssue {
   createdAt?: string;
   lastUpdated: string;
   recommendedMitigation: string;
+  isReviewed?: boolean;
+  needsReviewFlag?: boolean;
 }
 
 export interface Department {

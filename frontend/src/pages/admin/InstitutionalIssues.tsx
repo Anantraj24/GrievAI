@@ -6,12 +6,23 @@ import { InstitutionalIssue } from '../../types';
 import { PriorityBadge } from '../../components/common/Badge';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { EmptyState } from '../../components/common/EmptyState';
+import { Button } from '../../components/ui/Button';
+import { useToast } from '../../context/ToastContext';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 
 export const InstitutionalIssues: React.FC = () => {
   useDocumentTitle('Institutional Issue Clusters', 'Grouped campus issues requiring coordinated remediation.');
+  const toast = useToast();
   const [issues, setIssues] = useState<InstitutionalIssue[]>([]);
   const [loading, setLoading] = useState(true);
+  const [discovering, setDiscovering] = useState(false);
+
+  const loadIssues = () => {
+    setLoading(true);
+    AdminService.getInstitutionalIssuesAsync()
+      .then((items) => setIssues(items))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -27,14 +38,48 @@ export const InstitutionalIssues: React.FC = () => {
     };
   }, []);
 
+  const handleRunDiscovery = async () => {
+    setDiscovering(true);
+    try {
+      const summary = await AdminService.discoverInstitutionalIssuesAsync();
+      toast.success(
+        `Scanned ${summary.scanned_count} cases: ${summary.clusters_found} cluster(s) found (${summary.created} new, ${summary.updated} updated).`
+      );
+      loadIssues();
+    } catch {
+      toast.error('Failed to run cluster discovery.');
+    } finally {
+      setDiscovering(false);
+    }
+  };
+
+  const handleMarkReviewed = async (issueId: string) => {
+    const ok = await AdminService.reviewInstitutionalIssueAsync(
+      issueId,
+      'MITIGATION_IN_PROGRESS',
+      'Reviewed by administrator; linked individual tracking IDs preserved.'
+    );
+    if (ok) {
+      toast.success('Cluster marked reviewed.');
+      loadIssues();
+    } else {
+      toast.error('Could not update cluster review state.');
+    }
+  };
+
   return (
     <AdminLayout>
       <div className="flex flex-col gap-6 w-full">
-        <div>
-          <h1>Institutional Issue Clusters</h1>
-          <p className="text-sm text-muted mt-1">
-            Consolidated macro-issues aggregating related student grievances for campus-wide action.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h1>Institutional Issue Clusters</h1>
+            <p className="text-sm text-muted mt-1">
+              Consolidated macro-issues aggregating related student grievances while preserving individual tracking IDs.
+            </p>
+          </div>
+          <Button tone="admin" size="sm" loading={discovering} onClick={handleRunDiscovery}>
+            Run cluster discovery
+          </Button>
         </div>
 
         {loading ? (
@@ -85,12 +130,23 @@ export const InstitutionalIssues: React.FC = () => {
                     ))}
                   </div>
 
-                  <Link
-                    to={`/admin/issues/${iss.id}`}
-                    className="px-4 py-2 rounded-control bg-admin hover:bg-admin-hover text-surface text-xs font-medium transition-colors inline-flex items-center"
-                  >
-                    Open master cluster
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {!iss.isReviewed && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkReviewed(iss.id)}
+                        className="px-3 py-2 rounded-control bg-canvas hover:bg-subtle border border-line text-ink text-xs font-medium transition-colors"
+                      >
+                        Mark reviewed
+                      </button>
+                    )}
+                    <Link
+                      to={`/admin/issues/${iss.id}`}
+                      className="px-4 py-2 rounded-control bg-admin hover:bg-admin-hover text-surface text-xs font-medium transition-colors inline-flex items-center"
+                    >
+                      Open master cluster
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}

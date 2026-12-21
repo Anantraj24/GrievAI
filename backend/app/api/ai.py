@@ -133,6 +133,34 @@ def get_related_grievances(
                 )
             )
 
+    def _build_related_item(g: Grievance, score: float) -> Optional[RelatedGrievanceResponse]:
+        if score < threshold:
+            return None
+        pair_a, pair_b = canonical_pair(id, g.id)
+        existing_rel = db.query(GrievanceRelation).filter(
+            GrievanceRelation.grievance_id_a == pair_a,
+            GrievanceRelation.grievance_id_b == pair_b,
+        ).first()
+        if existing_rel and existing_rel.review_state == "REJECTED":
+            return None
+        if existing_rel and existing_rel.review_state == "CONFIRMED":
+            rel_type = existing_rel.relation_type
+        else:
+            decision = evaluate_duplicate_candidate(target_grievance, g, score)
+            proposed = decision.proposed_relation or "RELATED"
+            rel_type = "DUPLICATE" if proposed == "POTENTIAL_DUPLICATE" else "RELATED"
+        return RelatedGrievanceResponse(
+            id=g.id,
+            grievance_code=g.grievance_code,
+            title=g.title,
+            description=g.description,
+            status=g.status,
+            category=g.category.name if g.category else None,
+            similarity_score=round(score, 3),
+            relation_type=rel_type,
+            created_at=g.created_at,
+        )
+
     dialect_name = db.bind.dialect.name if db.bind is not None else "sqlite"
     results = []
     if dialect_name == "postgresql":
@@ -145,25 +173,10 @@ def get_related_grievances(
         )
         for other, sim_score in rows:
             score = float(sim_score) if sim_score is not None else None
-            if score is None or score < threshold:
-                continue
-            g = other.grievance
-            if g:
-                decision = evaluate_duplicate_candidate(target_grievance, g, score)
-                rel_type = decision.proposed_relation or ("DUPLICATE" if score >= 0.85 else "RELATED")
-                if rel_type == "POTENTIAL_DUPLICATE":
-                    rel_type = "DUPLICATE"
-                results.append(RelatedGrievanceResponse(
-                    id=g.id,
-                    grievance_code=g.grievance_code,
-                    title=g.title,
-                    description=g.description,
-                    status=g.status,
-                    category=g.category.name if g.category else None,
-                    similarity_score=round(score, 3),
-                    relation_type=rel_type,
-                    created_at=g.created_at,
-                ))
+            if score is not None and other.grievance:
+                item = _build_related_item(other.grievance, score)
+                if item is not None:
+                    results.append(item)
     else:
         all_embeddings = emb_query.order_by(desc(Grievance.created_at)).limit(candidate_limit).all()
         for other in all_embeddings:
@@ -171,25 +184,10 @@ def get_related_grievances(
             if other_vec is None:
                 continue
             score = cosine_similarity(target_vec, other_vec)
-            if score is None or score < threshold:
-                continue
-            g = other.grievance
-            if g:
-                decision = evaluate_duplicate_candidate(target_grievance, g, score)
-                rel_type = decision.proposed_relation or ("DUPLICATE" if score >= 0.85 else "RELATED")
-                if rel_type == "POTENTIAL_DUPLICATE":
-                    rel_type = "DUPLICATE"
-                results.append(RelatedGrievanceResponse(
-                    id=g.id,
-                    grievance_code=g.grievance_code,
-                    title=g.title,
-                    description=g.description,
-                    status=g.status,
-                    category=g.category.name if g.category else None,
-                    similarity_score=round(score, 3),
-                    relation_type=rel_type,
-                    created_at=g.created_at,
-                ))
+            if score is not None and other.grievance:
+                item = _build_related_item(other.grievance, score)
+                if item is not None:
+                    results.append(item)
 
     results.sort(key=lambda x: x.similarity_score, reverse=True)
     return results[:limit]

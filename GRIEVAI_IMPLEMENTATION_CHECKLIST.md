@@ -20,7 +20,10 @@
   - Refined category-aware MCDM scoring so routine maintenance (`leaking tap` / `nal tapak`) remains `MEDIUM` even inside `Hostel & Residence` while complete outages (`water outage` / `paani nahi`) elevate to `HIGH`.
   - Updated Llama 3 multilingual triage & prompt-injection rules in `backend/app/ai/ai_service.py` (keeping 1024-dim BGE-M3 validation and Pydantic strict output bounds).
   - Verified with `test_phase04_multilingual.py` + `test_rules.py` (`19 passed`).
-- [ ] **Phase 5 — Duplicate Detection and Complaint Clustering**
+- [x] **Phase 5 — Duplicate Detection and Complaint Clustering**
+  - Refactored `/grievances/{id}/related` (`backend/app/api/ai.py`) with a shared `_build_related_item` helper enforcing `<0.85` as `RELATED`, `>=0.85` + context gates (category, location, 48h window, active status) as `POTENTIAL_DUPLICATE`/`DUPLICATE`, and filtering out prior `REJECTED` human decisions.
+  - Added officer/admin cluster review endpoint `PATCH /api/v1/admin/institutional-issues/{issue_id}/review` (`backend/app/api/admin.py`) and UI controls in `InstitutionalIssues.tsx` (`Run cluster discovery`, `Mark reviewed`), preserving every individual `GRV-...` tracking code.
+  - Verified with `test_phase05_06_duplicates.py`, `test_phase07_08_routing_clustering.py`, `test_ai_resilience.py` (`10 passed`), and frontend `lint` / `typecheck` / `vitest` (`10 passed`).
 - [ ] **Phase 6 — Reproducible Research Experiments (A–E)**
 - [ ] **Phase 7 — Real-Time Triage Interface**
 - [ ] **Phase 8 — PostgreSQL and pgvector Verification**
