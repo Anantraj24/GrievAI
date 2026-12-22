@@ -1,8 +1,12 @@
 import ipaddress
+from pathlib import Path
 from typing import List, Union, Optional
 from urllib.parse import urlparse
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator, model_validator
+
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SQLITE_DB_URL = f"sqlite:///{(BACKEND_ROOT / 'grievai_offline.db').as_posix()}"
 
 DEFAULT_DEV_SECRET_KEY = "CHANGE_ME_IN_PRODUCTION_USE_ENV_VAR_32chars_minimum"
 DEFAULT_DEV_CORS_ORIGINS = [
@@ -36,8 +40,8 @@ class Settings(BaseSettings):
     MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
     MAX_JSON_BODY_BYTES: int = 1024 * 1024
 
-    # Database — Render provides postgres:// URL; we convert it to SQLAlchemy format
-    DATABASE_URL: str = "postgresql+psycopg://grievai_user:grievai_password@localhost:5432/grievai_db"
+    # Database — SQLite offline WAL is the authoritative default database
+    DATABASE_URL: str = DEFAULT_SQLITE_DB_URL
 
     # Connection pool — Render free Postgres has a 25-connection limit.
     # Use a conservative pool to avoid "too many connections" errors.
@@ -98,13 +102,15 @@ class Settings(BaseSettings):
     def assemble_db_connection(cls, v: str | None) -> str:
         if v:
             clean_v = v.strip().strip("'\"")
-            # Render and Heroku return postgres:// or postgresql:// — convert both
+            if clean_v.startswith("sqlite:///./"):
+                rel = clean_v[len("sqlite:///./"):]
+                return f"sqlite:///{(BACKEND_ROOT / rel).as_posix()}"
             if clean_v.startswith("postgres://"):
                 return clean_v.replace("postgres://", "postgresql+psycopg://", 1)
             elif clean_v.startswith("postgresql://") and not clean_v.startswith("postgresql+psycopg://"):
                 return clean_v.replace("postgresql://", "postgresql+psycopg://", 1)
             return clean_v
-        return "postgresql+psycopg://grievai_user:grievai_password@localhost:5432/grievai_db"
+        return DEFAULT_SQLITE_DB_URL
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
@@ -136,7 +142,7 @@ class Settings(BaseSettings):
         return self
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(BACKEND_ROOT / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
