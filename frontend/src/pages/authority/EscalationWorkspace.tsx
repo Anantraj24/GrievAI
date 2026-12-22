@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import AuthorityLayout from '../../components/AuthorityLayout';
 import { useAuth } from '../../context/AuthContext';
-import { GrievanceService } from '../../services/grievanceService';
+import { GrievanceService, isBackendGrievanceId } from '../../services/grievanceService';
 import { Grievance, PriorityLevel } from '../../types';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { Button } from '../../components/ui/Button';
@@ -60,13 +60,21 @@ const EscalationWorkspace: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await GrievanceService.updateStatusAsync(
-        grievance.id,
-        'ESCALATED',
-        `Tier ${tier} (${priorityOverride}): ${reason.trim()}`
-      );
-      GrievanceService.escalate(grievance.id, user.name, tier, reason.trim(), priorityOverride);
-      toast.warning(`Case #${grievance.id} escalated to Tier ${tier}.`);
+      if (isBackendGrievanceId(grievance.id)) {
+        const ok = await GrievanceService.updateStatusAsync(
+          grievance.id,
+          'ESCALATED',
+          `Tier ${tier} (${priorityOverride}): ${reason.trim()}`
+        );
+        if (!ok) {
+          toast.error(GrievanceService.getLastError() || 'Failed to escalate case on server.');
+          setIsSubmitting(false);
+          return;
+        }
+      } else {
+        GrievanceService.escalate(grievance.id, user.name, tier, reason.trim(), priorityOverride);
+      }
+      toast.warning(`Case ${grievance.trackingCode || grievance.id} escalated to Tier ${tier}.`);
       navigate(`/authority/workspace/${grievance.id}`);
     } catch {
       toast.error('Failed to escalate case. Please retry.');

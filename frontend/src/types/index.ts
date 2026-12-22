@@ -129,6 +129,7 @@ export interface Grievance {
   department: string;
   priority: PriorityLevel;
   status: GrievanceStatus;
+  rawStatus?: string;
   createdAt: string;
   updatedAt: string;
   slaDeadline: string; // ISO date string

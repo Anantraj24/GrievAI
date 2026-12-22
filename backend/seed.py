@@ -87,7 +87,7 @@ def seed():
             },
             {
                 "email": "admin@example.com",
-                "full_name": "Sarah Jenkins",
+                "full_name": "Ishan Ghosh",
                 "password": "password123",
                 "role": "admin",
                 "department": None,
@@ -100,8 +100,8 @@ def seed():
                 "department": "CSBS",
             },
             {
-                "email": "ramesh.sharma@institution.edu",
-                "full_name": "Dr. Ramesh Sharma",
+                "email": "anindya.biswas@institution.edu",
+                "full_name": "Dr. Anindya Kumar Biswas",
                 "password": "password123",
                 "role": "authority",
                 "department": "Estate & Campus Facilities",

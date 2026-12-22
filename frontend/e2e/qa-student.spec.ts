@@ -57,7 +57,7 @@ test.describe('Student flows', () => {
       title: 'QA resolved for rating',
     });
 
-    const authToken = await apiLogin(request, { email: 'ramesh.sharma@institution.edu', password: 'password123', role: 'authority' });
+    const authToken = await apiLogin(request, { email: 'anindya.biswas@institution.edu', password: 'password123', role: 'authority' });
     for (const [nextStatus, reason] of [
       ['ASSIGNED', 'QA rate setup: assign'],
       ['IN_PROGRESS', 'QA rate setup: investigate'],

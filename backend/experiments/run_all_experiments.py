@@ -7,8 +7,7 @@ Executes all 4 declared experiments using production functions and exact metric 
 4. Response Draft Quality Evaluation (explicitly UNAVAILABLE without blinded human ratings)
 
 Saves raw predictions + metadata to backend/experiments/results_v1.json and writes
-the canonical report to docs/research_experiments_results.md (plus an identical copy
-at backend/docs/research_experiments_results.md).
+the canonical report to docs/research/research_experiments_results.md.
 """
 
 import argparse
@@ -253,7 +252,7 @@ def render_canonical_markdown(payload: Dict[str, Any]) -> str:
 > **Dataset:** `{payload['dataset_version']}` ({payload['provenance']})  
 > **Code Revision:** `{payload['code_revision']}`  
 > **Generated:** `{payload['generated_at']}`  
-> **Note:** Legacy hardcoded benchmark claims (94.5% category F1, 99.2% safety recall, 100% duplicate detection) are archived as unverified in `docs/research_experiments_results.baseline.md`. All numbers below are computed from actual code execution.
+> **Note:** Legacy hardcoded benchmark claims (94.5% category F1, 99.2% safety recall, 100% duplicate detection) are archived as unverified in `docs/research/research_experiments_results.baseline.md`. All numbers below are computed from actual code execution.
 
 ---
 
@@ -336,15 +335,12 @@ def main() -> None:
     results_json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     md_text = render_canonical_markdown(payload)
-    canonical_doc = REPO_ROOT / "docs" / "research_experiments_results.md"
-    backend_doc = BACKEND_DIR / "docs" / "research_experiments_results.md"
+    canonical_doc = REPO_ROOT / "docs" / "research" / "research_experiments_results.md"
     canonical_doc.parent.mkdir(parents=True, exist_ok=True)
-    backend_doc.parent.mkdir(parents=True, exist_ok=True)
     canonical_doc.write_text(md_text, encoding="utf-8")
-    backend_doc.write_text(md_text, encoding="utf-8")
 
     print(f"Saved results JSON to {results_json_path}")
-    print(f"Saved canonical report to {canonical_doc} and {backend_doc}")
+    print(f"Saved canonical report to {canonical_doc}")
 
 
 if __name__ == "__main__":

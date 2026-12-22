@@ -6,8 +6,57 @@ import { api } from '../api/api';
 
 const STORAGE_KEY = 'grievai_grievances';
 
+const BACKEND_ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  SUBMITTED: ['PENDING_REVIEW', 'ASSIGNED', 'CLOSED', 'REJECTED'],
+  PENDING_REVIEW: ['ASSIGNED', 'NEEDS_INFORMATION', 'REJECTED'],
+  NEEDS_INFORMATION: ['PENDING_REVIEW', 'ASSIGNED', 'REJECTED'],
+  ASSIGNED: ['IN_PROGRESS', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
+  IN_PROGRESS: ['RESOLVED', 'ESCALATED', 'NEEDS_INFORMATION', 'CLOSED', 'REJECTED'],
+  RESOLVED: ['CLOSED', 'REOPENED'],
+  REOPENED: ['PENDING_REVIEW', 'ASSIGNED', 'IN_PROGRESS'],
+  ESCALATED: ['IN_PROGRESS', 'RESOLVED', 'NEEDS_INFORMATION'],
+  CLOSED: [],
+  REJECTED: [],
+};
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeToBackendStatus(raw: string): string {
+  const upper = raw.toUpperCase().replace(/\s+/g, '_').trim();
+  if (upper === 'UNDER_REVIEW') return 'PENDING_REVIEW';
+  if (upper === 'INFORMATION_REQUESTED') return 'NEEDS_INFORMATION';
+  if (upper === 'DUPLICATE_CLOSED') return 'CLOSED';
+  return upper;
+}
+
+export function planStatusTransitions(fromStatus: string, toStatus: string): string[] | null {
+  const start = normalizeToBackendStatus(fromStatus);
+  const goal = normalizeToBackendStatus(toStatus);
+  if (start === goal) return [];
+  const queue: Array<{ state: string; path: string[] }> = [{ state: start, path: [] }];
+  const visited = new Set<string>([start]);
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const nextStates = BACKEND_ALLOWED_TRANSITIONS[current.state] ?? [];
+    for (const next of nextStates) {
+      const nextPath = [...current.path, next];
+      if (next === goal) return nextPath;
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push({ state: next, path: nextPath });
+      }
+    }
+  }
+  return null;
+}
+
+export function isBackendGrievanceId(id: string): boolean {
+  return UUID_REGEX.test(id);
+}
+
 export function mapBackendGrievance(bg: any): Grievance {
-  const statusStr = (bg.status || 'SUBMITTED').toLowerCase();
+  const rawStatus = (bg.status || 'SUBMITTED').toUpperCase();
+  const statusStr = rawStatus.toLowerCase();
   const normalizedStatus: GrievanceStatus =
     statusStr === 'in_progress' || statusStr === 'assigned'
       ? 'in_progress'
@@ -25,6 +74,20 @@ export function mapBackendGrievance(bg: any): Grievance {
                   ? 'closed'
                   : 'submitted';
 
+  const historyArr = Array.isArray(bg.status_history) ? bg.status_history : [];
+  const latestResolved = [...historyArr]
+    .reverse()
+    .find((sh: any) => String(sh?.new_status || sh?.to_status || '').toUpperCase() === 'RESOLVED');
+  const latestNeedsInfo = [...historyArr]
+    .reverse()
+    .find(
+      (sh: any) =>
+        String(sh?.new_status || sh?.to_status || '').toUpperCase() === 'NEEDS_INFORMATION'
+    );
+  const latestEscalated = [...historyArr]
+    .reverse()
+    .find((sh: any) => String(sh?.new_status || sh?.to_status || '').toUpperCase() === 'ESCALATED');
+
   return {
     id: bg.id,
     trackingCode: bg.grievance_code || `TRK-${bg.id?.slice(0, 8)}`,
@@ -41,6 +104,11 @@ export function mapBackendGrievance(bg: any): Grievance {
     department: bg.assigned_department_name || bg.assigned_department?.name || 'General Administration',
     priority: (bg.priority || 'MEDIUM') as PriorityLevel,
     status: normalizedStatus,
+    rawStatus,
+    resolutionSummary: latestResolved?.reason || undefined,
+    infoRequestedText:
+      normalizedStatus === 'information_requested' ? latestNeedsInfo?.reason || undefined : undefined,
+    escalationReason: latestEscalated?.reason || undefined,
     createdAt: bg.created_at || new Date().toISOString(),
     updatedAt: bg.updated_at || new Date().toISOString(),
     slaDeadline: bg.sla_deadline || new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
@@ -114,6 +182,12 @@ export function mapBackendGrievance(bg: any): Grievance {
 }
 
 export class GrievanceService {
+  private static lastApiError: string | null = null;
+
+  public static getLastError(): string | null {
+    return this.lastApiError;
+  }
+
   /**
    * Fetch all grievances from the FastAPI backend and synchronize the local cache.
    * Returns live data (including an empty array when valid) or falls back to cached data if unreachable.
@@ -290,8 +364,8 @@ export class GrievanceService {
   }
 
   /**
-   * Update status via live FastAPI backend, stepping through intermediate
-   * state-machine transitions when necessary (e.g. SUBMITTED -> ASSIGNED -> IN_PROGRESS).
+   * Update status via live FastAPI backend, automatically stepping through intermediate
+   * state-machine transitions (e.g. PENDING_REVIEW -> ASSIGNED -> IN_PROGRESS -> RESOLVED).
    */
   public static async updateStatusAsync(
     id: string,
@@ -299,48 +373,55 @@ export class GrievanceService {
     reason?: string,
     _actorName?: string,
     _actorRole?: string,
-    knownCurrentStatus?: string
+    _knownCurrentStatus?: string
   ): Promise<boolean> {
-    const rawTarget = status.toUpperCase().replace(/\s+/g, '_');
-    const targetStatus =
-      rawTarget === 'UNDER_REVIEW'
-        ? 'PENDING_REVIEW'
-        : rawTarget === 'INFORMATION_REQUESTED'
-          ? 'NEEDS_INFORMATION'
-          : rawTarget === 'DUPLICATE_CLOSED'
-            ? 'CLOSED'
-            : rawTarget;
+    this.lastApiError = null;
+    if (!isBackendGrievanceId(id)) {
+      return false;
+    }
+    const targetStatus = normalizeToBackendStatus(status);
 
     try {
-      const currentRes = knownCurrentStatus
-        ? null
-        : await api.get(`/grievances/${id}`).catch(() => null);
-      const rawCurrent = knownCurrentStatus || currentRes?.data?.status || '';
-      const currentStatus = String(rawCurrent)
-        .toUpperCase()
-        .replace(/\s+/g, '_')
-        .replace('UNDER_REVIEW', 'PENDING_REVIEW')
-        .replace('INFORMATION_REQUESTED', 'NEEDS_INFORMATION')
-        .replace('DUPLICATE_CLOSED', 'CLOSED')
-        .trim();
+      const currentRes = await api.get(`/grievances/${id}`);
+      const rawCurrent = currentRes?.data?.status || _knownCurrentStatus || 'SUBMITTED';
+      const currentStatus = normalizeToBackendStatus(String(rawCurrent));
 
       if (currentStatus === targetStatus) {
+        await this.getByIdAsync(id);
         return true;
       }
 
-      await api.post(`/grievances/${id}/status`, {
-        status: targetStatus,
-        reason: reason || `Updated to ${status}`,
-      });
+      const steps = planStatusTransitions(currentStatus, targetStatus);
+      if (!steps) {
+        this.lastApiError = `Cannot transition grievance from ${currentStatus} to ${targetStatus}.`;
+        return false;
+      }
+
+      let prevState = currentStatus;
+      for (let i = 0; i < steps.length; i += 1) {
+        const nextStep = steps[i];
+        const isFinalStep = i === steps.length - 1;
+        await api.post(`/grievances/${id}/status`, {
+          status: nextStep,
+          reason: isFinalStep
+            ? reason || `Updated to ${nextStep}`
+            : `Workflow step: ${prevState} -> ${nextStep}`,
+        });
+        prevState = nextStep;
+      }
+
+      await this.getByIdAsync(id);
       return true;
-    } catch (err) {
+    } catch (err: any) {
+      this.lastApiError =
+        err?.response?.data?.detail || err?.message || 'Failed to update grievance status.';
       console.error('Failed to update status on backend:', err);
       return false;
     }
   }
 
   /**
-   * Formally resolve case via live FastAPI backend.
+   * Formally resolve case via live FastAPI backend and dispatch official response to the student.
    */
   public static async resolveAsync(
     id: string,
@@ -350,10 +431,16 @@ export class GrievanceService {
     officialDraftResponse?: string,
     knownCurrentStatus?: string
   ): Promise<boolean> {
+    this.lastApiError = null;
+    if (!isBackendGrievanceId(id)) {
+      return false;
+    }
     try {
-      const reason = officialDraftResponse
-        ? `${resolutionSummary}\n\nOfficial Notice: ${officialDraftResponse}`
+      const trimmedDraft = officialDraftResponse?.trim() || '';
+      const reason = trimmedDraft
+        ? `${resolutionSummary}\n\nOfficial Notice: ${trimmedDraft}`
         : resolutionSummary;
+
       const success = await this.updateStatusAsync(
         id,
         'RESOLVED',
@@ -362,11 +449,24 @@ export class GrievanceService {
         undefined,
         knownCurrentStatus
       );
-      if (success && officialDraftResponse) {
-        await this.addCommentAsync(id, officialDraftResponse, false).catch(() => {});
+      if (!success) {
+        return false;
       }
-      return success;
-    } catch (err) {
+
+      if (trimmedDraft) {
+        const commentRes = await this.addCommentAsync(id, trimmedDraft, false);
+        if (!commentRes) {
+          this.lastApiError =
+            this.lastApiError || 'Case resolved, but failed to post the official reply message.';
+          return false;
+        }
+      }
+
+      await this.getByIdAsync(id);
+      return true;
+    } catch (err: any) {
+      this.lastApiError =
+        err?.response?.data?.detail || err?.message || 'Failed to resolve grievance on backend.';
       console.error('Failed to resolve grievance on backend:', err);
       return false;
     }
@@ -398,13 +498,16 @@ export class GrievanceService {
     content: string,
     isInternal: boolean = false
   ): Promise<any> {
+    this.lastApiError = null;
     try {
       const res = await api.post(`/grievances/${id}/comments`, {
         content,
         is_internal_only: isInternal,
       });
       return res.data;
-    } catch (err) {
+    } catch (err: any) {
+      this.lastApiError =
+        err?.response?.data?.detail || err?.message || 'Failed to post message to case.';
       console.error('Failed to post comment to backend:', err);
       return null;
     }

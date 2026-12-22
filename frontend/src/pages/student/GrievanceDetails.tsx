@@ -80,6 +80,9 @@ const GrievanceDetails: React.FC = () => {
   }
 
   const isResolved = grievance.status === 'resolved' || grievance.status === 'closed';
+  const latestOfficialReply = [...grievance.comments]
+    .reverse()
+    .find((c) => !c.isInternalOnly && (c.authorRole === 'authority' || c.authorRole === 'admin'));
   const spineClass =
     grievance.slaBreached || grievance.priority === 'CRITICAL'
       ? 'border-l-4 border-l-status-danger'
@@ -204,10 +207,20 @@ const GrievanceDetails: React.FC = () => {
               />
               <div>
                 <h2 className="text-sm font-semibold text-ink">This case has been resolved</h2>
-                <p className="text-sm text-ink/85 mt-1 leading-relaxed">
+                <p className="text-sm text-ink/85 mt-1 leading-relaxed whitespace-pre-wrap">
                   {grievance.resolutionSummary ||
                     'The assigned department has completed remedial actions.'}
                 </p>
+                {latestOfficialReply && (
+                  <div className="mt-2.5 p-3 rounded-control bg-surface border border-status-success-border/60 text-xs text-ink/90">
+                    <span className="font-semibold text-ink block mb-1">
+                      Official reply from {latestOfficialReply.authorName}:
+                    </span>
+                    <p className="whitespace-pre-wrap leading-relaxed">
+                      {latestOfficialReply.content}
+                    </p>
+                  </div>
+                )}
                 {grievance.feedback && (
                   <p className="text-xs text-status-warning font-medium mt-2">
                     Your rating: {grievance.feedback.rating}/5 stars
@@ -217,15 +230,26 @@ const GrievanceDetails: React.FC = () => {
               </div>
             </div>
 
-            {!grievance.feedback && (
-              <Link
-                to={`/student/rate/${grievance.id}`}
-                className="px-4 py-2.5 bg-status-success hover:bg-[#14532D] text-surface rounded-control text-xs font-medium transition-colors shrink-0 inline-flex items-center gap-1.5"
-              >
-                <Star className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Rate resolution experience</span>
-              </Link>
-            )}
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              {latestOfficialReply && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('messages')}
+                  className="px-3 py-2 bg-surface hover:bg-subtle text-ink border border-line rounded-control text-xs font-medium transition-colors"
+                >
+                  View in messages
+                </button>
+              )}
+              {!grievance.feedback && (
+                <Link
+                  to={`/student/rate/${grievance.id}`}
+                  className="px-4 py-2.5 bg-status-success hover:bg-[#14532D] text-surface rounded-control text-xs font-medium transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Star className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Rate resolution experience</span>
+                </Link>
+              )}
+            </div>
           </div>
         )}
 

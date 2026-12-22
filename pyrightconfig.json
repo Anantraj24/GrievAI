@@ -1,0 +1,19 @@
+{
+  "venvPath": ".",
+  "venv": "venv",
+  "pythonVersion": "3.14",
+  "pythonPlatform": "Windows",
+  "include": [
+    "backend",
+    "research"
+  ],
+  "extraPaths": [
+    "backend"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "backend/venv",
+    "frontend/node_modules",
+    "frontend/dist"
+  ]
+}

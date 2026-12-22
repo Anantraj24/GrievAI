@@ -10,7 +10,7 @@ export interface HostUser {
 }
 
 export const DEMO_STUDENT: HostUser = { email: 'student@example.com', password: 'password123', role: 'student' };
-export const DEMO_AUTHORITY: HostUser = { email: 'ramesh.sharma@institution.edu', password: 'password123', role: 'authority' };
+export const DEMO_AUTHORITY: HostUser = { email: 'anindya.biswas@institution.edu', password: 'password123', role: 'authority' };
 export const DEMO_ADMIN: HostUser = { email: 'admin@example.com', password: 'password123', role: 'admin' };
 
 export function authHeaders(token: string): Record<string, string> {

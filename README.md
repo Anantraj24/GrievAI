@@ -281,7 +281,7 @@ The database comes pre-populated with accounts for testing every persona:
 | 🧑‍🎓 **Student** | `student@example.com` | `password123` | Submit complaints, track status live, upload evidence, submit feedback |
 | 🧑‍🎓 **Student (Alt)** | `anantraj@institution.edu` | `password123` | Secondary student account for multi-user testing |
 | 👮 **Authority Officer** | `authority@example.com` | `password123` | Triage queue, accept AI drafts, change status, assign work, resolve tickets |
-| 👮 **Authority (Estate)** | `ramesh.sharma@institution.edu` | `password123` | Estate & Campus Facilities specialist authority |
+| 👮 **Authority (Estate)** | `anindya.biswas@institution.edu` | `password123` | Estate & Campus Facilities specialist authority |
 | 👮 **Authority (Academic)**| `arvind.nambiar@institution.edu`| `password123` | Academic Affairs & Examinations officer |
 | 🛡️ **Super Admin** | `admin@example.com` | `password123` | Full admin analytics, SLA policy manager, department routing, user audit logs |
 
@@ -345,14 +345,17 @@ GrievAI/
 │   │   └── App.tsx                # Router & role guards
 │   └── package.json
 │
-└── docs/                          # Guides, Runbooks, Architecture & Verification Evidence
-    ├── FULL_PROJECT_GUIDE_FOR_PRESENTATION.md
-    ├── PROJECT_STRUCTURE.md
-    ├── DEMO_RUNBOOK.md
-    ├── ARCHITECTURE.md
-    ├── API_REFERENCE.md
-    ├── FINAL_VERIFICATION.md
-    └── REPORT_ALIGNMENT.md
+├── research/                      # Reproducible Experiments A-E datasets, scripts, Locust load & JSON outputs
+│   ├── datasets/                  # 25 EN-Hinglish pairs + 5 water pairs
+│   ├── load/                      # Locust simulated loopback load test (`locustfile.py`)
+│   ├── results/                   # Measured JSON outputs (`experiment_a..e_results.json`)
+│   └── scripts/                   # Evaluation runners (`run_experiment_a..e.py`)
+│
+└── docs/                          # Organized Documentation Index
+    ├── presentation/              # Live demo script, PPT corrections, easy guide & PDF
+    ├── architecture/              # System design, API reference, folder structure & deployment guides
+    ├── audits/                    # Prototype audits (V1/V2), checklists, security & UI reviews
+    └── research/                  # Written experimental reports & historical baseline
 ```
 
 ---
@@ -404,7 +407,7 @@ npm test
 npm run build
 ```
 
-See [DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md), [FULL_PROJECT_GUIDE_FOR_PRESENTATION.md](docs/FULL_PROJECT_GUIDE_FOR_PRESENTATION.md), and [FINAL_VERIFICATION.md](docs/FINAL_VERIFICATION.md) for offline startup, presentation walkthrough, and verification results.
+See [GRIEVAI_LIVE_DEMO_GUIDE.md](docs/presentation/GRIEVAI_LIVE_DEMO_GUIDE.md), [COMPLETE_ARCHITECTURE_AND_WORKING.md](docs/presentation/COMPLETE_ARCHITECTURE_AND_WORKING.md), [GRIEVAI_PROTOTYPE_AUDIT_V2.md](docs/audits/GRIEVAI_PROTOTYPE_AUDIT_V2.md), and [GRIEVAI_RESEARCH_RESULTS.md](docs/research/GRIEVAI_RESEARCH_RESULTS.md) for offline startup, presentation walkthrough, audits, and research metrics.
 
 ---
 

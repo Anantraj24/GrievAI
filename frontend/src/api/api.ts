@@ -43,11 +43,11 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error?.response?.status === 401) {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('grievai_current_user');
+      localStorage.removeItem('grievai_current_role');
       const pathname = window.location.pathname;
       if (pathname !== '/login' && pathname !== '/register') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('grievai_current_user');
-        localStorage.removeItem('grievai_current_role');
         window.location.replace('/login');
       }
     }

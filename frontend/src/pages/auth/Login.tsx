@@ -25,7 +25,7 @@ const DEMO_ACCOUNTS: Record<
         description: 'File complaints and track resolutions',
       },
       authority: {
-        email: 'ramesh.sharma@institution.edu',
+        email: 'anindya.biswas@institution.edu',
         password: 'password123',
         label: 'authority',
         description: 'Triage department cases and respond',

@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Send } from 'lucide-react';
 import AuthorityLayout from '../../components/AuthorityLayout';
 import { useAuth } from '../../context/AuthContext';
-import { GrievanceService } from '../../services/grievanceService';
+import { GrievanceService, isBackendGrievanceId } from '../../services/grievanceService';
 import { Grievance } from '../../types';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { Button } from '../../components/ui/Button';
@@ -55,20 +55,25 @@ const InformationRequest: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const ok = await GrievanceService.updateStatusAsync(
-        grievance.id,
-        'NEEDS_INFORMATION',
-        message.trim(),
-        undefined,
-        undefined,
-        grievance.status
-      );
-      if (ok) {
+      if (isBackendGrievanceId(grievance.id)) {
+        const ok = await GrievanceService.updateStatusAsync(
+          grievance.id,
+          'NEEDS_INFORMATION',
+          message.trim()
+        );
+        if (!ok) {
+          toast.error(
+            GrievanceService.getLastError() || 'Failed to send clarification request to server.'
+          );
+          setIsSubmitting(false);
+          return;
+        }
         await GrievanceService.addCommentAsync(
           grievance.id,
           `Clarification requested: ${message.trim()}`,
           false
         );
+        await GrievanceService.getByIdAsync(grievance.id);
       } else {
         GrievanceService.requestInfo(grievance.id, user.name, message.trim());
       }

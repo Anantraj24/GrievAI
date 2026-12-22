@@ -8,6 +8,26 @@ import { mapApiUserToUser } from '../utils/userMapper';
 const IS_DEMO_ENABLED =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true';
 
+let inflightProfileRequest: Promise<User | null> | null = null;
+let inflightProfileToken: string | null = null;
+
+function isTokenPotentiallyValid(token: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: number };
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 interface AuthContextType {
   isAuthenticated: boolean;
   userRole: UserRole | null;
@@ -49,27 +69,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchProfile = useCallback(
     async (onBeforeCommit?: (committedRole: UserRole) => void): Promise<User | null> => {
       const token = localStorage.getItem('access_token');
-      if (!token) return null;
-
-      try {
-        const res = await api.get('/auth/me');
-        const fetchedUser = mapApiUserToUser(res.data, { nameFallbackFromEmail: true });
-        const mappedRole = fetchedUser.role;
-
-        storage.set('grievai_current_user', fetchedUser);
-        storage.set('grievai_current_role', mappedRole);
-        onBeforeCommit?.(mappedRole);
-        setUser(fetchedUser);
-        setUserRole(mappedRole);
-        setIsAuthenticated(true);
-        return fetchedUser;
-      } catch (err: unknown) {
-        const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 401) {
-          clearSession();
-        }
+      if (!isTokenPotentiallyValid(token)) {
+        if (token) clearSession();
         return null;
       }
+
+      const runFetch = async (): Promise<User | null> => {
+        try {
+          const res = await api.get('/auth/me');
+          const fetchedUser = mapApiUserToUser(res.data, { nameFallbackFromEmail: true });
+          const mappedRole = fetchedUser.role;
+
+          storage.set('grievai_current_user', fetchedUser);
+          storage.set('grievai_current_role', mappedRole);
+          onBeforeCommit?.(mappedRole);
+          setUser(fetchedUser);
+          setUserRole(mappedRole);
+          setIsAuthenticated(true);
+          return fetchedUser;
+        } catch (err: unknown) {
+          const status = (err as { response?: { status?: number } })?.response?.status;
+          if (status === 401) {
+            clearSession();
+          }
+          return null;
+        } finally {
+          if (inflightProfileToken === token) {
+            inflightProfileRequest = null;
+            inflightProfileToken = null;
+          }
+        }
+      };
+
+      if (!onBeforeCommit && inflightProfileRequest && inflightProfileToken === token) {
+        return inflightProfileRequest;
+      }
+
+      const promise = runFetch();
+      if (!onBeforeCommit) {
+        inflightProfileToken = token;
+        inflightProfileRequest = promise;
+      }
+      return promise;
     },
     [clearSession]
   );
@@ -102,6 +143,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       onBeforeCommit?: (committedRole: UserRole) => void
     ): Promise<User | null> => {
       localStorage.setItem('access_token', token);
+      inflightProfileRequest = null;
+      inflightProfileToken = null;
       storage.remove('grievai_current_user');
       storage.remove('grievai_current_role');
 

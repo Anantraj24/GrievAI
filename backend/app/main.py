@@ -1,5 +1,9 @@
+import asyncio
+from contextlib import asynccontextmanager
+import importlib
 import logging
 import os
+import sys
 from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,10 +16,77 @@ from app.core.database import SessionLocal
 
 logger = logging.getLogger(__name__)
 
+
+def _patch_windows_proactor_connection_lost() -> None:
+    """Prevent noisy WinError 10054 tracebacks and socket leaks in Windows ProactorEventLoop."""
+    if sys.platform != "win32":
+        return
+    try:
+        proactor_events = importlib.import_module("asyncio.proactor_events")
+        transport_cls = getattr(proactor_events, "_ProactorBasePipeTransport", None)
+        orig = (
+            getattr(transport_cls, "_call_connection_lost", None)
+            if transport_cls is not None
+            else None
+        )
+        if transport_cls is None or orig is None or getattr(orig, "_grievai_patched", False):
+            return
+
+        def _safe_call_connection_lost(self: Any, exc: Any) -> Any:
+            try:
+                return orig(self, exc)
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                sock = getattr(self, "_sock", None)
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                    self._sock = None
+                server = getattr(self, "_server", None)
+                if server is not None:
+                    server._detach(self)
+                    self._server = None
+                self._called_connection_lost = True
+
+        setattr(_safe_call_connection_lost, "_grievai_patched", True)
+        setattr(transport_cls, "_call_connection_lost", _safe_call_connection_lost)
+    except Exception:
+        pass
+
+
+_patch_windows_proactor_connection_lost()
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    """Install a Windows loop guard so abrupt client disconnects don't spam Proactor tracebacks."""
+    if sys.platform == "win32":
+        loop = asyncio.get_running_loop()
+        previous_handler = loop.get_exception_handler()
+
+        def _windows_socket_exception_handler(
+            active_loop: asyncio.AbstractEventLoop, context: dict[str, Any]
+        ) -> None:
+            exc = context.get("exception")
+            if isinstance(exc, ConnectionResetError) and getattr(exc, "winerror", None) == 10054:
+                handle_repr = repr(context.get("handle", ""))
+                if "_call_connection_lost" in handle_repr:
+                    return
+            if previous_handler is not None:
+                previous_handler(active_loop, context)
+            else:
+                active_loop.default_exception_handler(context)
+
+        loop.set_exception_handler(_windows_socket_exception_handler)
+    yield
+
+
 _is_production = (settings.ENVIRONMENT or "").lower() == "production"
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
+    lifespan=_app_lifespan,
     openapi_url=None if _is_production else f"{settings.API_V1_STR}/openapi.json",
     docs_url=None if _is_production else f"{settings.API_V1_STR}/docs",
     redoc_url=None if _is_production else f"{settings.API_V1_STR}/redoc",

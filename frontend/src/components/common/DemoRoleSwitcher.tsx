@@ -18,7 +18,7 @@ const ROLE_DEMO_MAP: Record<UserRole, { email: string; label: string; targetRout
           targetRoute: '/student/dashboard',
         },
         authority: {
-          email: 'ramesh.sharma@institution.edu',
+          email: 'anindya.biswas@institution.edu',
           label: 'Authority',
           targetRoute: '/authority/dashboard',
         },

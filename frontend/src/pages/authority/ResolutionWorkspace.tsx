@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import AuthorityLayout from '../../components/AuthorityLayout';
 import { useAuth } from '../../context/AuthContext';
-import { GrievanceService } from '../../services/grievanceService';
+import { GrievanceService, isBackendGrievanceId } from '../../services/grievanceService';
 import { Grievance } from '../../types';
 import { LoadingSkeleton } from '../../components/common/LoadingSkeleton';
 import { Button } from '../../components/ui/Button';
@@ -73,15 +73,22 @@ const ResolutionWorkspace: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const ok = await GrievanceService.resolveAsync(
-        grievance.id,
-        user.name,
-        resolutionSummary.trim(),
-        rootCause,
-        notifyStudent ? officialResponse.trim() || undefined : undefined,
-        grievance.status
-      );
-      if (!ok) {
+      if (isBackendGrievanceId(grievance.id)) {
+        const ok = await GrievanceService.resolveAsync(
+          grievance.id,
+          user.name,
+          resolutionSummary.trim(),
+          rootCause,
+          notifyStudent ? officialResponse.trim() || undefined : undefined
+        );
+        if (!ok) {
+          toast.error(
+            GrievanceService.getLastError() || 'Failed to mark grievance as resolved on server.'
+          );
+          setIsSubmitting(false);
+          return;
+        }
+      } else {
         GrievanceService.resolve(
           grievance.id,
           user.name,
@@ -90,7 +97,7 @@ const ResolutionWorkspace: React.FC = () => {
           notifyStudent ? officialResponse.trim() || undefined : undefined
         );
       }
-      toast.success(`Case #${grievance.id} marked as RESOLVED.`);
+      toast.success(`Case ${grievance.trackingCode || grievance.id} marked as RESOLVED.`);
       navigate(`/authority/workspace/${grievance.id}`);
     } catch {
       toast.error('Failed to mark grievance as resolved. Please try again.');

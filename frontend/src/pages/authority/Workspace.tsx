@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import AuthorityLayout from '../../components/AuthorityLayout';
 import { useAuth } from '../../context/AuthContext';
-import { GrievanceService } from '../../services/grievanceService';
+import { GrievanceService, isBackendGrievanceId } from '../../services/grievanceService';
 import { Grievance, GrievanceStatus } from '../../types';
 import { StatusBadge, PriorityBadge } from '../../components/common/Badge';
 import { AIInsightCard } from '../../components/common/AIInsightCard';
@@ -91,15 +91,19 @@ const Workspace: React.FC = () => {
     if (!grievance || !user) return;
     setStatusUpdating(true);
     try {
-      const ok = await GrievanceService.updateStatusAsync(
-        grievance.id,
-        newStatus,
-        `Status updated to ${newStatus} by ${user.name}`,
-        undefined,
-        undefined,
-        grievance.status
-      );
-      if (!ok) {
+      if (isBackendGrievanceId(grievance.id)) {
+        const ok = await GrievanceService.updateStatusAsync(
+          grievance.id,
+          newStatus,
+          `Status updated to ${newStatus} by ${user.name}`
+        );
+        if (!ok) {
+          toast.error(
+            GrievanceService.getLastError() || 'Unable to update case status on the server.'
+          );
+          return;
+        }
+      } else {
         GrievanceService.updateStatus(grievance.id, newStatus, user.name, 'authority');
       }
       toast.success(`Case status updated to ${newStatus.replace(/_/g, ' ').toUpperCase()}.`);
@@ -113,15 +117,22 @@ const Workspace: React.FC = () => {
     if (!grievance || !user) return;
     setStatusUpdating(true);
     try {
-      const ok = await GrievanceService.resolveAsync(
-        grievance.id,
-        user.name,
-        'Approved official response dispatched to student.',
-        grievance.category,
-        finalDraft,
-        grievance.status
-      );
-      if (!ok) {
+      if (isBackendGrievanceId(grievance.id)) {
+        const ok = await GrievanceService.resolveAsync(
+          grievance.id,
+          user.name,
+          'Approved official response dispatched to student.',
+          grievance.category,
+          finalDraft
+        );
+        if (!ok) {
+          toast.error(
+            GrievanceService.getLastError() ||
+              'Failed to send response and mark case resolved on the server.'
+          );
+          return;
+        }
+      } else {
         GrievanceService.resolve(
           grievance.id,
           user.name,
@@ -130,8 +141,9 @@ const Workspace: React.FC = () => {
           finalDraft
         );
       }
-      toast.success(`Response sent and case marked RESOLVED.`);
-      navigate('/authority/queue');
+      toast.success('Official reply sent to student and case marked RESOLVED.');
+      await fetchGrievance();
+      setActiveTab('messages');
     } finally {
       setStatusUpdating(false);
     }
@@ -322,7 +334,11 @@ const Workspace: React.FC = () => {
           )}
 
           {activeTab === 'ai_draft' && (
-            <AIDraftEditor grievance={grievance} onApproveAndSend={handleApproveDraft} />
+            <AIDraftEditor
+              grievance={grievance}
+              onApproveAndSend={handleApproveDraft}
+              isSubmitting={statusUpdating}
+            />
           )}
 
           {activeTab === 'messages' && (

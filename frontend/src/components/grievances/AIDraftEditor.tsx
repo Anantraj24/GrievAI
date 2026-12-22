@@ -10,9 +10,14 @@ import { inputBaseClass } from '../ui/FormControls';
 interface AIDraftEditorProps {
   grievance: Grievance;
   onApproveAndSend: (finalDraft: string) => void;
+  isSubmitting?: boolean;
 }
 
-export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({ grievance, onApproveAndSend }) => {
+export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({
+  grievance,
+  onApproveAndSend,
+  isSubmitting = false,
+}) => {
   const textareaId = useId();
   const [tone, setTone] = useState<'Formal' | 'Empathetic' | 'Direct'>('Formal');
   const [draft, setDraft] = useState(
@@ -109,7 +114,9 @@ export const AIDraftEditor: React.FC<AIDraftEditorProps> = ({ grievance, onAppro
           <Button
             tone="authority"
             size="sm"
-            disabled={isGenerating || !draft.trim()}
+            loading={isSubmitting}
+            loadingLabel="Sending & resolving..."
+            disabled={isGenerating || isSubmitting || !draft.trim()}
             onClick={() => onApproveAndSend(draft)}
           >
             <Send className="w-3.5 h-3.5 inline mr-1.5" aria-hidden="true" />
